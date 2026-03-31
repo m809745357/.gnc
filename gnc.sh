@@ -60,6 +60,7 @@ show_help() {
   list         列出所有可用配置
   use <配置>   设置默认配置
   web          启动 Web 管理后台
+  web --port <端口>  指定端口启动 Web 管理后台
   help         显示此帮助信息
 
 示例:
@@ -115,6 +116,7 @@ list_configs() {
 # 启动 Web 管理后台
 start_web() {
     local server_dir="$GNC_CONFIG_DIR/web/server"
+    local web_port="${2:-3000}"
 
     if [[ ! -d "$server_dir" ]]; then
         echo "❌ Web 后端目录不存在: $server_dir"
@@ -138,9 +140,9 @@ start_web() {
     fi
 
     # 启动服务器
-    echo "🚀 启动 GNC Web 管理后台..."
+    echo "🚀 启动 GNC Web 管理后台 (端口: $web_port)..."
     cd "$server_dir"
-    npm start || {
+    PORT="$web_port" npm start || {
         echo "❌ 启动失败"
         return 1
     }
@@ -163,7 +165,15 @@ main() {
 
     # 处理 web 命令
     if [[ "$command" == "web" ]]; then
-        start_web
+        # 支持 --port 8088 和 --port=8088 两种格式
+        local port="3000"
+        local arg="${2:-}"
+        if [[ "$arg" == "--port="* ]]; then
+            port="${arg#--port=}"
+        elif [[ "$arg" == "--port" ]] && [[ -n "${3:-}" ]]; then
+            port="$3"
+        fi
+        start_web "$command" "$port"
         exit $?
     fi
 

@@ -46,6 +46,7 @@ function Show-Help {
     Write-Host "  list         List all available configs" -ForegroundColor Cyan
     Write-Host "  use [name]   Set default config" -ForegroundColor Cyan
     Write-Host "  web          Start web management dashboard" -ForegroundColor Cyan
+    Write-Host "  web --port [port]  Start web dashboard on specific port" -ForegroundColor Cyan
     Write-Host "  help         Show this help" -ForegroundColor Cyan
     Write-Host ""
     Write-Host "Examples:" -ForegroundColor Cyan
@@ -103,6 +104,8 @@ function Show-ConfigList {
 }
 
 function Start-WebDashboard {
+    param([string]$Port = "3000")
+
     $serverDir = "$env:USERPROFILE\.gnc\web\server"
 
     if (!(Test-Path $serverDir)) {
@@ -131,8 +134,9 @@ function Start-WebDashboard {
         }
     }
 
-    Write-Host "Starting GNC Web Dashboard..." -ForegroundColor Green
+    Write-Host "Starting GNC Web Dashboard (port: $Port)..." -ForegroundColor Green
     Push-Location $serverDir
+    $env:PORT = $Port
     npm start
     Pop-Location
     return $?
@@ -148,7 +152,23 @@ if ($ConfigName -eq "list" -or $ConfigName -eq "ls") {
 }
 
 if ($ConfigName -eq "web") {
-    $result = Start-WebDashboard
+    # 解析 --port 参数
+    $webPort = "3000"
+    $i = 0
+    while ($i -lt $ExtraArgs.Count) {
+        $arg = $ExtraArgs[$i]
+        # 支持 --port 8088 和 --port=8088 两种格式
+        if ($arg -match "^--port=(.+)$") {
+            $webPort = $matches[1]
+            $i += 1
+        } elseif ($arg -eq "--port" -and $i + 1 -lt $ExtraArgs.Count) {
+            $webPort = $ExtraArgs[$i + 1]
+            $i += 2
+        } else {
+            $i += 1
+        }
+    }
+    $result = Start-WebDashboard -Port $webPort
     exit $result
 }
 
