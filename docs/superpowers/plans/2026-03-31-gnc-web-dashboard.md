@@ -43,7 +43,7 @@
 | `web/client/src/components/Toast.vue` | Toast 提示组件 |
 | `web/client/src/composables/useToast.js` | Toast 逻辑复用 |
 | `web/client/src/api/config.js` | API 调用封装 |
-| `web/client/tests/e2e/config.spec.js` | E2E 测试 |
+| `web/tests/e2e/config.spec.js` | E2E 测试 |
 
 ### 根级文件
 
@@ -282,6 +282,8 @@ git commit -m "feat(server): 实现 Express 服务器基础框架"
 const { getConfigTemplate } = require('../src/utils/template');
 
 describe('getConfigTemplate', () => {
+  // 注意：getConfigTemplate 是纯函数，不涉及文件系统操作，无需 cleanup
+
   test('返回完整的配置模板', () => {
     const template = getConfigTemplate();
     expect(template).toHaveProperty('$schema');
