@@ -130,3 +130,42 @@ describe('Workspace API - POST /api/workspaces', () => {
     expect(res.body.shell).toBe('git-bash');
   });
 });
+
+describe('Workspace API - GET /api/workspaces/:id', () => {
+  let testWorkspaceId;
+
+  beforeAll(async () => {
+    // 创建测试工作区
+    const res = await request(app)
+      .post('/api/workspaces')
+      .send({
+        name: 'test-get-workspace',
+        path: 'C:/Users/Administrator',
+        shell: 'powershell'
+      });
+    testWorkspaceId = res.body.id;
+  });
+
+  afterAll(async () => {
+    // 清理测试工作区
+    await fs.unlink(path.join(WORKSPACES_DIR, `${testWorkspaceId}.json`)).catch(() => {});
+  });
+
+  test('返回工作区详情', async () => {
+    const res = await request(app).get(`/api/workspaces/${testWorkspaceId}`);
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(testWorkspaceId);
+    expect(res.body.name).toBe('test-get-workspace');
+  });
+
+  test('不存在的工作区返回 404', async () => {
+    const res = await request(app).get('/api/workspaces/00000000-0000-0000-0000-000000000000');
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('WORKSPACE_NOT_FOUND');
+  });
+
+  test('无效的 ID 格式返回 400', async () => {
+    const res = await request(app).get('/api/workspaces/invalid-id');
+    expect(res.status).toBe(400);
+  });
+});

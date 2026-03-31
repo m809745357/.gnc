@@ -22,6 +22,12 @@ function isValidPathFormat(path) {
   return isAbsolutePath && !hasTraversal;
 }
 
+// 验证 UUID 格式
+function isValidUUID(id) {
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  return uuidRegex.test(id);
+}
+
 // GET /api/workspaces - 获取所有工作区
 router.get('/workspaces', async (req, res) => {
   try {
@@ -164,6 +170,47 @@ router.post('/workspaces', async (req, res) => {
   await fs.writeFile(filePath, JSON.stringify(workspace, null, 2), 'utf8');
 
   res.status(201).json(workspace);
+});
+
+// GET /api/workspaces/:id - 获取单个工作区
+router.get('/workspaces/:id', async (req, res) => {
+  const { id } = req.params;
+
+  // 校验 ID 格式
+  if (!isValidUUID(id)) {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_ID',
+        message: '无效的工作区 ID 格式'
+      }
+    });
+  }
+
+  const filePath = path.join(WORKSPACES_DIR, `${id}.json`);
+
+  try {
+    await fs.access(filePath);
+    const content = JSON.parse(await fs.readFile(filePath, 'utf8'));
+    res.json(content);
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      res.status(404).json({
+        error: {
+          code: 'WORKSPACE_NOT_FOUND',
+          message: '工作区不存在',
+          details: { id }
+        }
+      });
+    } else {
+      res.status(500).json({
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: '无法读取工作区',
+          details: { error: err.message }
+        }
+      });
+    }
+  }
 });
 
 module.exports = router;
