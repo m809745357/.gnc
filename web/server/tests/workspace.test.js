@@ -269,3 +269,12 @@ describe('Workspace API - DELETE /api/workspaces/:id', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('Workspace API - GET /api/protocol-registered', () => {
+  test('返回协议注册状态', async () => {
+    const res = await request(app).get('/api/protocol-registered');
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty('registered');
+    expect(typeof res.body.registered).toBe('boolean');
+  });
+});

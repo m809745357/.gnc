@@ -3,12 +3,16 @@ const express = require('express');
 const fs = require('fs').promises;
 const path = require('path');
 const crypto = require('crypto');
+const { exec } = require('child_process');
+const { promisify } = require('util');
 
 const router = express.Router();
 
 const WORKSPACES_DIR = process.env.HOME
   ? `${process.env.HOME}/.gnc/workspaces`
   : `${process.env.USERPROFILE}/.gnc/workspaces`;
+
+const execPromise = promisify(exec);
 
 // 允许的 shell 类型
 const VALID_SHELLS = ['powershell', 'powershell-legacy', 'git-bash', 'cmd'];
@@ -376,6 +380,18 @@ router.delete('/workspaces/:id', async (req, res) => {
         details: { error: err.message }
       }
     });
+  }
+});
+
+// GET /api/protocol-registered - 检测协议是否已注册
+router.get('/protocol-registered', async (req, res) => {
+  try {
+    // 检查用户级别注册表键是否存在
+    const command = 'reg query "HKCU\\Software\\Classes\\gnc" /ve 2>nul';
+    await execPromise(command);
+    res.json({ registered: true });
+  } catch {
+    res.json({ registered: false });
   }
 });
 
