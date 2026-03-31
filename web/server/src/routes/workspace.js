@@ -2,12 +2,25 @@
 const express = require('express');
 const fs = require('fs').promises;
 const path = require('path');
+const crypto = require('crypto');
 
 const router = express.Router();
 
 const WORKSPACES_DIR = process.env.HOME
   ? `${process.env.HOME}/.gnc/workspaces`
   : `${process.env.USERPROFILE}/.gnc/workspaces`;
+
+// 允许的 shell 类型
+const VALID_SHELLS = ['powershell', 'powershell-legacy', 'git-bash', 'cmd'];
+
+// 验证路径格式
+function isValidPathFormat(path) {
+  // 检查是否是绝对路径（Windows 或 Unix 风格）
+  const isAbsolutePath = /^[a-zA-Z]:[\\\/]/.test(path) || path.startsWith('/');
+  const hasTraversal = path.includes('..');
+
+  return isAbsolutePath && !hasTraversal;
+}
 
 // GET /api/workspaces - 获取所有工作区
 router.get('/workspaces', async (req, res) => {
@@ -44,6 +57,113 @@ router.get('/workspaces', async (req, res) => {
       }
     });
   }
+});
+
+// POST /api/workspaces - 创建工作区
+router.post('/workspaces', async (req, res) => {
+  const { name, path: workspacePath, shell, description } = req.body;
+
+  // 校验必填字段
+  if (!name || typeof name !== 'string' || name.trim().length === 0) {
+    return res.status(400).json({
+      error: {
+        code: 'MISSING_NAME',
+        message: '工作区名称不能为空'
+      }
+    });
+  }
+
+  if (!workspacePath || typeof workspacePath !== 'string' || workspacePath.trim().length === 0) {
+    return res.status(400).json({
+      error: {
+        code: 'MISSING_PATH',
+        message: '工作区路径不能为空'
+      }
+    });
+  }
+
+  // 校验路径格式
+  if (!isValidPathFormat(workspacePath)) {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_PATH_FORMAT',
+        message: '路径格式不正确，必须是绝对路径且不能包含 ..',
+        details: { field: 'path', value: workspacePath }
+      }
+    });
+  }
+
+  // 统一路径分隔符为正斜杠
+  const normalizedPath = workspacePath.replace(/\\/g, '/');
+
+  // 校验路径是否存在
+  try {
+    await fs.access(normalizedPath.replace(/\//g, '\\')); // Windows 路径检查
+  } catch {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_PATH',
+        message: '路径不存在或无法访问',
+        details: { field: 'path', value: workspacePath }
+      }
+    });
+  }
+
+  // 校验 shell 类型
+  const shellType = shell || 'powershell';
+  if (!VALID_SHELLS.includes(shellType)) {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_SHELL',
+        message: `无效的 shell 类型，允许的值：${VALID_SHELLS.join(', ')}`,
+        details: { field: 'shell', value: shellType }
+      }
+    });
+  }
+
+  // 确保目录存在
+  await fs.mkdir(WORKSPACES_DIR, { recursive: true });
+
+  // 检查路径重复
+  const files = await fs.readdir(WORKSPACES_DIR);
+  for (const file of files) {
+    if (file.endsWith('.json')) {
+      const filePath = path.join(WORKSPACES_DIR, file);
+      try {
+        const content = JSON.parse(await fs.readFile(filePath, 'utf8'));
+        if (content.path === normalizedPath) {
+          return res.status(409).json({
+            error: {
+              code: 'DUPLICATE_PATH',
+              message: '该路径已存在工作区',
+              details: { field: 'path', value: workspacePath }
+            }
+          });
+        }
+      } catch {}
+    }
+  }
+
+  // 生成 UUID
+  const id = crypto.randomUUID();
+
+  // 生成工作区对象
+  const now = new Date().toISOString();
+  const workspace = {
+    id,
+    name: name.trim(),
+    path: normalizedPath,
+    shell: shellType,
+    description: description || '',
+    createdAt: now,
+    updatedAt: now
+  };
+
+  // 写入文件
+  const filePath = path.join(WORKSPACES_DIR, `${id}.json`);
+  await fs.writeFile(filePath, JSON.stringify(workspace, null, 2), 'utf8');
+
+  res.status(201).json(workspace);
 });
 
 module.exports = router;

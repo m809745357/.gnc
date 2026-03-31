@@ -1,6 +1,8 @@
 // web/server/tests/workspace.test.js
 const request = require('supertest');
 const app = require('../src/index');
+const fs = require('fs').promises;
+const path = require('path');
 
 const WORKSPACES_DIR = process.env.HOME
   ? `${process.env.HOME}/.gnc/workspaces`
@@ -30,5 +32,101 @@ describe('Workspace API - GET /api/workspaces', () => {
       expect(workspace).toHaveProperty('createdAt');
       expect(workspace).toHaveProperty('updatedAt');
     });
+  });
+});
+
+describe('Workspace API - POST /api/workspaces', () => {
+  const TEST_WORKSPACE = {
+    name: 'test-workspace',
+    path: 'C:/Users/Administrator',
+    shell: 'powershell',
+    description: '测试工作区'
+  };
+
+  afterAll(async () => {
+    // 清理测试工作区
+    const files = await fs.readdir(WORKSPACES_DIR).catch(() => []);
+    for (const file of files) {
+      if (file.endsWith('.json')) {
+        const filePath = path.join(WORKSPACES_DIR, file);
+        try {
+          const content = JSON.parse(await fs.readFile(filePath, 'utf8'));
+          if (content.name.startsWith('test-')) {
+            await fs.unlink(filePath).catch(() => {});
+          }
+        } catch {}
+      }
+    }
+  });
+
+  test('创建新工作区成功', async () => {
+    const res = await request(app)
+      .post('/api/workspaces')
+      .send(TEST_WORKSPACE);
+
+    expect(res.status).toBe(201);
+    expect(res.body).toHaveProperty('id');
+    expect(res.body.name).toBe(TEST_WORKSPACE.name);
+    expect(res.body.path).toBe(TEST_WORKSPACE.path);
+    expect(res.body).toHaveProperty('createdAt');
+    expect(res.body).toHaveProperty('updatedAt');
+  });
+
+  test('路径不存在时返回 400', async () => {
+    const res = await request(app)
+      .post('/api/workspaces')
+      .send({ ...TEST_WORKSPACE, name: 'test-invalid', path: 'X:/nonexistent/path' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('INVALID_PATH');
+  });
+
+  test('路径不是绝对路径时返回 400', async () => {
+    const res = await request(app)
+      .post('/api/workspaces')
+      .send({ ...TEST_WORKSPACE, name: 'test-relative', path: './relative/path' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('INVALID_PATH_FORMAT');
+  });
+
+  test('路径包含 .. 时返回 400', async () => {
+    const res = await request(app)
+      .post('/api/workspaces')
+      .send({ ...TEST_WORKSPACE, name: 'test-traversal', path: 'C:/Users/../test' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('INVALID_PATH_FORMAT');
+  });
+
+  test('路径重复时返回 409', async () => {
+    // 先创建一个工作区
+    await request(app).post('/api/workspaces').send(TEST_WORKSPACE);
+
+    // 尝试创建相同路径的工作区
+    const res = await request(app)
+      .post('/api/workspaces')
+      .send({ ...TEST_WORKSPACE, name: 'test-duplicate' });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('DUPLICATE_PATH');
+  });
+
+  test('无效的 shell 类型返回 400', async () => {
+    const res = await request(app)
+      .post('/api/workspaces')
+      .send({ ...TEST_WORKSPACE, name: 'test-invalid-shell', shell: 'invalid-shell' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('INVALID_SHELL');
+  });
+
+  test('默认 shell 为 powershell', async () => {
+    const res = await request(app)
+      .post('/api/workspaces')
+      .send({ name: 'test-default-shell', path: 'C:/Users/Administrator/.gnc', shell: 'git-bash' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.shell).toBe('git-bash');
   });
 });
