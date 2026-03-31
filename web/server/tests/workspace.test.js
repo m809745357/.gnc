@@ -169,3 +169,63 @@ describe('Workspace API - GET /api/workspaces/:id', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('Workspace API - PUT /api/workspaces/:id', () => {
+  let testWorkspaceId;
+
+  beforeEach(async () => {
+    const res = await request(app)
+      .post('/api/workspaces')
+      .send({
+        name: 'test-update-workspace',
+        path: 'C:/Users/Administrator',
+        shell: 'powershell'
+      });
+    testWorkspaceId = res.body.id;
+  });
+
+  afterEach(async () => {
+    await fs.unlink(path.join(WORKSPACES_DIR, `${testWorkspaceId}.json`)).catch(() => {});
+  });
+
+  test('更新工作区成功', async () => {
+    const res = await request(app)
+      .put(`/api/workspaces/${testWorkspaceId}`)
+      .send({
+        name: 'updated-workspace',
+        description: '更新后的描述'
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe('updated-workspace');
+    expect(res.body.description).toBe('更新后的描述');
+    expect(res.body.path).toBe('C:/Users/Administrator'); // 保持不变
+  });
+
+  test('更新不存在的 ID 返回 404', async () => {
+    const res = await request(app)
+      .put('/api/workspaces/00000000-0000-0000-0000-000000000000')
+      .send({ name: 'updated' });
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('WORKSPACE_NOT_FOUND');
+  });
+
+  test('更新路径为无效格式返回 400', async () => {
+    const res = await request(app)
+      .put(`/api/workspaces/${testWorkspaceId}`)
+      .send({ path: './relative/path' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('INVALID_PATH_FORMAT');
+  });
+
+  test('更新 shell 为无效值返回 400', async () => {
+    const res = await request(app)
+      .put(`/api/workspaces/${testWorkspaceId}`)
+      .send({ shell: 'invalid-shell' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('INVALID_SHELL');
+  });
+});

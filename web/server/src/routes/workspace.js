@@ -213,4 +213,126 @@ router.get('/workspaces/:id', async (req, res) => {
   }
 });
 
+// PUT /api/workspaces/:id - 更新工作区
+router.put('/workspaces/:id', async (req, res) => {
+  const { id } = req.params;
+  const { name, path: workspacePath, shell, description } = req.body;
+
+  // 校验 ID 格式
+  if (!isValidUUID(id)) {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_ID',
+        message: '无效的工作区 ID 格式'
+      }
+    });
+  }
+
+  const filePath = path.join(WORKSPACES_DIR, `${id}.json`);
+
+  // 检查工作区是否存在
+  try {
+    await fs.access(filePath);
+  } catch {
+    return res.status(404).json({
+      error: {
+        code: 'WORKSPACE_NOT_FOUND',
+        message: '工作区不存在',
+        details: { id }
+      }
+    });
+  }
+
+  // 读取现有工作区
+  const existingWorkspace = JSON.parse(await fs.readFile(filePath, 'utf8'));
+
+  // 准备更新数据
+  const updates = {};
+
+  if (name !== undefined) {
+    if (!name || typeof name !== 'string' || name.trim().length === 0) {
+      return res.status(400).json({
+        error: { code: 'MISSING_NAME', message: '工作区名称不能为空' }
+      });
+    }
+    updates.name = name.trim();
+  }
+
+  if (workspacePath !== undefined) {
+    if (!workspacePath || typeof workspacePath !== 'string' || workspacePath.trim().length === 0) {
+      return res.status(400).json({
+        error: { code: 'MISSING_PATH', message: '工作区路径不能为空' }
+      });
+    }
+
+    if (!isValidPathFormat(workspacePath)) {
+      return res.status(400).json({
+        error: {
+          code: 'INVALID_PATH_FORMAT',
+          message: '路径格式不正确，必须是绝对路径且不能包含 ..'
+        }
+      });
+    }
+
+    const normalizedPath = workspacePath.replace(/\\/g, '/');
+
+    // 校验路径是否存在
+    try {
+      await fs.access(normalizedPath.replace(/\//g, '\\'));
+    } catch {
+      return res.status(400).json({
+        error: { code: 'INVALID_PATH', message: '路径不存在或无法访问' }
+      });
+    }
+
+    // 检查路径重复（排除自己）
+    const files = await fs.readdir(WORKSPACES_DIR);
+    for (const file of files) {
+      if (file.endsWith('.json') && file !== `${id}.json`) {
+        try {
+          const content = JSON.parse(await fs.readFile(path.join(WORKSPACES_DIR, file), 'utf8'));
+          if (content.path === normalizedPath) {
+            return res.status(409).json({
+              error: {
+                code: 'DUPLICATE_PATH',
+                message: '该路径已存在于其他工作区'
+              }
+            });
+          }
+        } catch {}
+      }
+    }
+
+    updates.path = normalizedPath;
+  }
+
+  if (shell !== undefined) {
+    if (!VALID_SHELLS.includes(shell)) {
+      return res.status(400).json({
+        error: {
+          code: 'INVALID_SHELL',
+          message: `无效的 shell 类型，允许的值：${VALID_SHELLS.join(', ')}`
+        }
+      });
+    }
+    updates.shell = shell;
+  }
+
+  if (description !== undefined) {
+    updates.description = description || '';
+  }
+
+  // 合并更新
+  const updatedWorkspace = {
+    ...existingWorkspace,
+    ...updates,
+    updatedAt: new Date().toISOString()
+  };
+
+  // 写入文件
+  await fs.writeFile(filePath, JSON.stringify(updatedWorkspace, null, 2), 'utf8');
+
+  res.json(updatedWorkspace);
+});
+
 module.exports = router;
