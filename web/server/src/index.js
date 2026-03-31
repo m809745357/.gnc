@@ -20,6 +20,7 @@ app.use(express.static(clientDistPath));
 
 // API 路由
 app.use('/api', require('./routes/config'));
+app.use('/api', require('./routes/workspace'));
 
 // SPA 路由支持
 app.get('*', (req, res) => {
