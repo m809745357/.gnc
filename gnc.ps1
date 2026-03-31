@@ -45,6 +45,7 @@ function Show-Help {
     Write-Host "Commands:" -ForegroundColor Cyan
     Write-Host "  list         List all available configs" -ForegroundColor Cyan
     Write-Host "  use [name]   Set default config" -ForegroundColor Cyan
+    Write-Host "  web          Start web management dashboard" -ForegroundColor Cyan
     Write-Host "  help         Show this help" -ForegroundColor Cyan
     Write-Host ""
     Write-Host "Examples:" -ForegroundColor Cyan
@@ -101,6 +102,42 @@ function Show-ConfigList {
     Write-Host ""
 }
 
+function Start-WebDashboard {
+    $serverDir = "$env:USERPROFILE\.gnc\web\server"
+
+    if (!(Test-Path $serverDir)) {
+        Write-Host "Web backend directory not found: $serverDir" -ForegroundColor Red
+        Write-Host "Please install web backend dependencies first" -ForegroundColor Yellow
+        return $false
+    }
+
+    # Check for Node.js
+    $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+    if (!$nodeCmd) {
+        Write-Host "Node.js not found, please install Node.js first" -ForegroundColor Red
+        return $false
+    }
+
+    # Check if frontend is built
+    $clientDistDir = "$env:USERPROFILE\.gnc\web\client\dist"
+    if (!(Test-Path $clientDistDir)) {
+        Write-Host "Frontend not built yet, building..." -ForegroundColor Yellow
+        Push-Location "$env:USERPROFILE\.gnc\web\client"
+        $buildResult = npm run build 2>&1
+        Pop-Location
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "Frontend build failed" -ForegroundColor Red
+            return $false
+        }
+    }
+
+    Write-Host "Starting GNC Web Dashboard..." -ForegroundColor Green
+    Push-Location $serverDir
+    npm start
+    Pop-Location
+    return $?
+}
+
 if ([string]::IsNullOrWhiteSpace($ConfigName)) {
     $ConfigName = Get-DefaultConfig
 }
@@ -108,6 +145,11 @@ if ([string]::IsNullOrWhiteSpace($ConfigName)) {
 if ($ConfigName -eq "list" -or $ConfigName -eq "ls") {
     Show-ConfigList
     exit 0
+}
+
+if ($ConfigName -eq "web") {
+    $result = Start-WebDashboard
+    exit $result
 }
 
 if ($ConfigName -eq "use") {

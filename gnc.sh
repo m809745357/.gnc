@@ -59,6 +59,7 @@ show_help() {
 命令:
   list         列出所有可用配置
   use <配置>   设置默认配置
+  web          启动 Web 管理后台
   help         显示此帮助信息
 
 示例:
@@ -111,6 +112,40 @@ list_configs() {
     echo ""
 }
 
+# 启动 Web 管理后台
+start_web() {
+    local server_dir="$GNC_CONFIG_DIR/web/server"
+
+    if [[ ! -d "$server_dir" ]]; then
+        echo "❌ Web 后端目录不存在: $server_dir"
+        echo "   请先安装 Web 后端依赖"
+        return 1
+    fi
+
+    # 检查依赖
+    if ! command -v node &>/dev/null; then
+        echo "❌ 未找到 Node.js，请先安装 Node.js"
+        return 1
+    fi
+
+    # 检查前端是否已构建
+    if [[ ! -d "$GNC_CONFIG_DIR/web/client/dist" ]]; then
+        echo "⚠️  前端尚未构建，正在构建..."
+        (cd "$GNC_CONFIG_DIR/web/client" && npm run build) || {
+            echo "❌ 前端构建失败"
+            return 1
+        }
+    fi
+
+    # 启动服务器
+    echo "🚀 启动 GNC Web 管理后台..."
+    cd "$server_dir"
+    npm start || {
+        echo "❌ 启动失败"
+        return 1
+    }
+}
+
 # 主函数
 main() {
     local command="${1:-}"
@@ -124,6 +159,12 @@ main() {
     if [[ "$command" == "list" || "$command" == "ls" ]]; then
         list_configs
         exit 0
+    fi
+
+    # 处理 web 命令
+    if [[ "$command" == "web" ]]; then
+        start_web
+        exit $?
     fi
 
     # 处理 use 命令
