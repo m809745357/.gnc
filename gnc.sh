@@ -61,6 +61,8 @@ show_help() {
   use <配置>   设置默认配置
   web          启动 Web 管理后台
   web --port <端口>  指定端口启动 Web 管理后台
+  register     注册 GNC 协议（仅 Windows）
+  unregister   注销 GNC 协议（仅 Windows）
   help         显示此帮助信息
 
 示例:
@@ -70,6 +72,35 @@ show_help() {
   gnc                  使用默认配置 (当前: $current_default) 启动 Claude
 
 EOF
+}
+
+# 注册协议
+register_protocol() {
+    # 检查是否为 Windows
+    if [[ "$OSTYPE" != "msys" && "$OSTYPE" != "win32" ]]; then
+        echo "❌ 协议注册功能仅在 Windows 上可用"
+        return 1
+    fi
+
+    # 提示用户在 PowerShell 中执行
+    echo "⚠️  请在 PowerShell 中运行以下命令："
+    echo ""
+    echo "   & \"$USERPROFILE\\.gnc\\gnc.ps1\" register"
+    echo ""
+}
+
+# 注销协议
+unregister_protocol() {
+    # 检查是否为 Windows
+    if [[ "$OSTYPE" != "msys" && "$OSTYPE" != "win32" ]]; then
+        echo "❌ 协议注册功能仅在 Windows 上可用"
+        return 1
+    fi
+
+    echo "⚠️  请在 PowerShell 中运行以下命令："
+    echo ""
+    echo "   & \"$USERPROFILE\\.gnc\\gnc.ps1\" unregister"
+    echo ""
 }
 
 # 列出所有可用配置
@@ -198,6 +229,18 @@ main() {
     if [[ "$command" == "help" || "$command" == "--help" || "$command" == "-h" ]]; then
         show_help
         exit 0
+    fi
+
+    # 处理 register 命令
+    if [[ "$command" == "register" ]]; then
+        register_protocol
+        exit $?
+    fi
+
+    # 处理 unregister 命令
+    if [[ "$command" == "unregister" ]]; then
+        unregister_protocol
+        exit $?
     fi
 
     # 构建配置文件路径

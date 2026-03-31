@@ -43,17 +43,19 @@ function Show-Help {
     Write-Host "Usage: gnc [config-name|command]" -ForegroundColor Cyan
     Write-Host ""
     Write-Host "Commands:" -ForegroundColor Cyan
-    Write-Host "  list         List all available configs" -ForegroundColor Cyan
-    Write-Host "  use [name]   Set default config" -ForegroundColor Cyan
-    Write-Host "  web          Start web management dashboard" -ForegroundColor Cyan
-    Write-Host "  web --port [port]  Start web dashboard on specific port" -ForegroundColor Cyan
-    Write-Host "  help         Show this help" -ForegroundColor Cyan
+    Write-Host "  list                List all available configs" -ForegroundColor Cyan
+    Write-Host "  use [name]          Set default config" -ForegroundColor Cyan
+    Write-Host "  web                 Start web management dashboard" -ForegroundColor Cyan
+    Write-Host "  web --port [port]   Start web dashboard on specific port" -ForegroundColor Cyan
+    Write-Host "  register            Register GNC protocol" -ForegroundColor Cyan
+    Write-Host "  unregister          Unregister GNC protocol" -ForegroundColor Cyan
+    Write-Host "  help                Show this help" -ForegroundColor Cyan
     Write-Host ""
     Write-Host "Examples:" -ForegroundColor Cyan
-    Write-Host "  gnc glm-pro          Use GLM-Pro config" -ForegroundColor Cyan
-    Write-Host "  gnc list             List all configs" -ForegroundColor Cyan
-    Write-Host "  gnc use glm-pro      Set glm-pro as default" -ForegroundColor Cyan
-    Write-Host "  gnc                  Use default config (current: $currentDefault)" -ForegroundColor Cyan
+    Write-Host "  gnc glm-pro                Use GLM-Pro config" -ForegroundColor Cyan
+    Write-Host "  gnc list                   List all configs" -ForegroundColor Cyan
+    Write-Host "  gnc use glm-pro            Set glm-pro as default" -ForegroundColor Cyan
+    Write-Host "  gnc                        Use default config (current: $currentDefault)" -ForegroundColor Cyan
     Write-Host ""
 }
 
@@ -106,6 +108,14 @@ function Show-ConfigList {
 function Start-WebDashboard {
     param([string]$Port = "3000")
 
+    # 检测协议是否已注册
+    if (-not (Check-ProtocolRegistered)) {
+        Write-Host ""
+        Write-Host "⚠️  首次使用'在终端中打开'功能需要注册协议" -ForegroundColor Yellow
+        Write-Host "   请运行: gnc register" -ForegroundColor Yellow
+        Write-Host ""
+    }
+
     $serverDir = "$env:USERPROFILE\.gnc\web\server"
 
     if (!(Test-Path $serverDir)) {
@@ -140,6 +150,60 @@ function Start-WebDashboard {
     npm start
     Pop-Location
     return $?
+}
+
+function Register-Protocol {
+    # 检查脚本文件是否存在
+    $scriptPath = "$env:USERPROFILE\.gnc\scripts\gnc-protocol-handler.ps1"
+
+    if (-not (Test-Path $scriptPath)) {
+        Write-Host "错误: 协议处理器脚本不存在: $scriptPath" -ForegroundColor Red
+        return $false
+    }
+
+    # 注册协议到用户级别（无需管理员权限）
+    try {
+        # 创建 HKCU\Software\Classes\gnc
+        $gncKeyPath = "HKCU:\Software\Classes\gnc"
+        New-Item -Path $gncKeyPath -Force | Out-Null
+        Set-ItemProperty -Path $gncKeyPath -Name "(Default)" -Value "URL:GNC Protocol" -Force
+        Set-ItemProperty -Path $gncKeyPath -Name "URL Protocol" -Value "" -Force
+
+        # 创建 shell\open\command
+        $commandKeyPath = "$gncKeyPath\shell\open\command"
+        New-Item -Path $commandKeyPath -Force | Out-Null
+
+        $commandValue = "powershell.exe -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$scriptPath`" `"%1`""
+        Set-ItemProperty -Path $commandKeyPath -Name "(Default)" -Value $commandValue -Force
+
+        Write-Host "成功注册 GNC 协议" -ForegroundColor Green
+        return $true
+    } catch {
+        Write-Host "注册协议失败: $_" -ForegroundColor Red
+        return $false
+    }
+}
+
+function Unregister-Protocol {
+    try {
+        # 删除注册表键
+        Remove-Item -Path "HKCU:\Software\Classes\gnc" -Recurse -Force -ErrorAction SilentlyContinue
+
+        Write-Host "成功注销 GNC 协议" -ForegroundColor Green
+        return $true
+    } catch {
+        Write-Host "注销协议失败: $_" -ForegroundColor Red
+        return $false
+    }
+}
+
+function Check-ProtocolRegistered {
+    try {
+        $key = Get-Item "HKCU:\Software\Classes\gnc" -ErrorAction SilentlyContinue
+        return $key -ne $null
+    } catch {
+        return $false
+    }
 }
 
 if ([string]::IsNullOrWhiteSpace($ConfigName)) {
@@ -191,6 +255,16 @@ if ($ConfigName -eq "use") {
 if ($ConfigName -eq "help" -or $ConfigName -eq "--help" -or $ConfigName -eq "-h") {
     Show-Help
     exit 0
+}
+
+if ($ConfigName -eq "register") {
+    $result = Register-Protocol
+    exit $(if ($result) { 0 } else { 1 })
+}
+
+if ($ConfigName -eq "unregister") {
+    $result = Unregister-Protocol
+    exit $(if ($result) { 0 } else { 1 })
 }
 
 $configFile = "$GNC_CONFIGS_DIR\$ConfigName.json"
