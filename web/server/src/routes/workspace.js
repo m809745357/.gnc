@@ -335,4 +335,48 @@ router.put('/workspaces/:id', async (req, res) => {
   res.json(updatedWorkspace);
 });
 
+// DELETE /api/workspaces/:id - 删除工作区
+router.delete('/workspaces/:id', async (req, res) => {
+  const { id } = req.params;
+
+  // 校验 ID 格式
+  if (!isValidUUID(id)) {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_ID',
+        message: '无效的工作区 ID 格式'
+      }
+    });
+  }
+
+  const filePath = path.join(WORKSPACES_DIR, `${id}.json`);
+
+  // 检查工作区是否存在
+  try {
+    await fs.access(filePath);
+  } catch {
+    return res.status(404).json({
+      error: {
+        code: 'WORKSPACE_NOT_FOUND',
+        message: '工作区不存在',
+        details: { id }
+      }
+    });
+  }
+
+  // 删除文件
+  try {
+    await fs.unlink(filePath);
+    res.status(204).send();
+  } catch (err) {
+    res.status(500).json({
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: '无法删除工作区',
+        details: { error: err.message }
+      }
+    });
+  }
+});
+
 module.exports = router;

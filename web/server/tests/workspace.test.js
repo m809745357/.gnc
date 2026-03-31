@@ -229,3 +229,43 @@ describe('Workspace API - PUT /api/workspaces/:id', () => {
     expect(res.body.error.code).toBe('INVALID_SHELL');
   });
 });
+
+describe('Workspace API - DELETE /api/workspaces/:id', () => {
+  let testWorkspaceId;
+
+  beforeEach(async () => {
+    const res = await request(app)
+      .post('/api/workspaces')
+      .send({
+        name: 'test-delete-workspace',
+        path: 'C:/Users/Administrator',
+        shell: 'powershell'
+      });
+    testWorkspaceId = res.body.id;
+  });
+
+  afterEach(async () => {
+    await fs.unlink(path.join(WORKSPACES_DIR, `${testWorkspaceId}.json`)).catch(() => {});
+  });
+
+  test('删除工作区成功', async () => {
+    const res = await request(app).delete(`/api/workspaces/${testWorkspaceId}`);
+    expect(res.status).toBe(204);
+    expect(res.text).toBe('');
+
+    // 验证文件已被删除
+    const getRes = await request(app).get(`/api/workspaces/${testWorkspaceId}`);
+    expect(getRes.status).toBe(404);
+  });
+
+  test('删除不存在的 ID 返回 404', async () => {
+    const res = await request(app).delete('/api/workspaces/00000000-0000-0000-0000-000000000000');
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('WORKSPACE_NOT_FOUND');
+  });
+
+  test('无效的 ID 格式返回 400', async () => {
+    const res = await request(app).delete('/api/workspaces/invalid-id');
+    expect(res.status).toBe(400);
+  });
+});
