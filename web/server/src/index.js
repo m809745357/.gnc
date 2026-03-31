@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const cors = require('cors');
+const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -26,16 +27,13 @@ app.get('*', (req, res) => {
 });
 
 // 错误处理
-app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(err.status || 500).json({
-    error: err.message || '服务器错误',
-    code: err.code || 'INTERNAL_ERROR'
-  });
-});
+app.use(errorHandler);
 
-// 启动服务器（仅监听 localhost）
-app.listen(PORT, '127.0.0.1', () => {
-  console.log(`GNC Web 管理后台已启动: http://localhost:${PORT}`);
-});
-});
+// 仅在非测试环境下启动服务器
+if (process.env.NODE_ENV !== 'test') {
+  app.listen(PORT, '127.0.0.1', () => {
+    console.log(`GNC Web 管理后台已启动: http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;
