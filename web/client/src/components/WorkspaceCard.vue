@@ -26,7 +26,7 @@
 
     <div class="flex gap-2">
       <button
-        @click="$emit('edit', workspace)"
+        @click="$emit('edit', workspace.id)"
         class="px-3 py-1.5 text-sm rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-800 dark:text-white transition-colors"
       >
         编辑

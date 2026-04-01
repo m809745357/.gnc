@@ -112,7 +112,7 @@ const loading = ref(true);
 const saving = ref(false);
 const errors = ref({});
 
-const isNew = computed(() => route.params.id === 'new');
+const isNew = computed(() => route.name === 'workspace-new' || !route.params.id);
 const workspaceId = computed(() => route.params.id);
 
 const isValid = computed(() => {
