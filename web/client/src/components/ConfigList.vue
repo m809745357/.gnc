@@ -1,49 +1,92 @@
 <template>
-  <div class="min-h-screen bg-gray-50 dark:bg-gray-900">
-    <header class="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4">
-      <div class="flex justify-between items-center max-w-7xl mx-auto">
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">GNC 配置管理</h1>
-        <div class="flex gap-3">
-          <button
-            @click="goToWorkspaceManagement"
-            class="px-4 py-2 bg-purple-500 hover:bg-purple-600 text-white rounded-lg transition-colors"
-          >
-            管理工作区
-          </button>
-          <button
-            @click="showCreateModal = true"
-            class="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors"
-          >
-            新建配置
-          </button>
+  <div class="relative">
+    <!-- 页面头部 -->
+    <header class="relative z-10 mb-8">
+      <div class="max-w-7xl mx-auto px-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+          <!-- 标题区域 -->
+          <div class="flex items-center gap-4">
+            <div class="relative">
+              <div class="absolute -inset-2 bg-[#00f0ff]/20 rounded-lg blur-md"></div>
+              <div class="relative w-12 h-12 flex items-center justify-center bg-[#0d1525] border border-[#00f0ff]/40 rounded-lg">
+                <span class="text-[#00f0ff] text-2xl">⚙</span>
+              </div>
+            </div>
+            <div>
+              <h1 class="text-3xl font-bold text-white font-mono tracking-tight">
+                CONFIG_MANAGER
+              </h1>
+              <div class="flex items-center gap-2 mt-1">
+                <span class="w-1.5 h-1.5 bg-[#00f0ff] animate-pulse"></span>
+                <span class="text-xs text-[#00f0ff]/60 font-mono">GNC CONFIGURATION SYSTEM</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 操作按钮 -->
+          <div class="flex items-center gap-3">
+            <button
+              @click="goToWorkspaceManagement"
+              class="relative px-5 py-2.5 text-sm font-mono rounded bg-purple-500/10 text-purple-400 border border-purple-500/30 hover:bg-purple-500/20 hover:border-purple-500/60 hover:shadow-[0_0_20px_rgba(168,85,247,0.2)] transition-all duration-300"
+            >
+              <span class="relative z-10">WORKSPACES</span>
+            </button>
+            <button
+              @click="showCreateModal = true"
+              class="relative px-5 py-2.5 text-sm font-mono rounded bg-[#00f0ff]/10 text-[#00f0ff] border border-[#00f0ff]/30 hover:bg-[#00f0ff]/20 hover:border-[#00f0ff]/60 hover:shadow-[0_0_20px_rgba(0,240,255,0.3)] transition-all duration-300 overflow-hidden group"
+            >
+              <span class="relative z-10">+ NEW CONFIG</span>
+            </button>
+          </div>
         </div>
       </div>
     </header>
 
-    <main class="p-6 max-w-7xl mx-auto">
-      <div v-if="loading" class="text-center py-12 text-gray-500">
-        加载中...
+    <!-- 主内容区 -->
+    <main class="relative z-10 max-w-7xl mx-auto px-6">
+      <!-- 加载状态 -->
+      <div v-if="loading" class="flex flex-col items-center justify-center py-20">
+        <div class="relative">
+          <div class="w-16 h-16 border-4 border-[#00f0ff]/20 rounded-full animate-spin"></div>
+          <div class="absolute top-0 left-0 w-16 h-16 border-4 border-[#00f0ff] rounded-full animate-spin border-t-transparent"></div>
+        </div>
+        <p class="mt-6 text-[#00f0ff]/60 font-mono text-sm">LOADING CONFIGURATIONS...</p>
       </div>
 
-      <div v-else-if="error" class="text-center py-12 text-red-500">
-        {{ error }}
+      <!-- 错误状态 -->
+      <div v-else-if="error" class="text-center py-12">
+        <div class="text-6xl mb-4">⚠</div>
+        <p class="text-red-400 font-mono">{{ error }}</p>
       </div>
 
-      <div v-else-if="configs.length === 0" class="text-center py-12 text-gray-500">
-        暂无配置，点击上方按钮创建
+      <!-- 空状态 -->
+      <div v-else-if="configs.length === 0" class="flex flex-col items-center justify-center py-20">
+        <div class="relative mb-6">
+          <div class="absolute -inset-4 bg-[#00f0ff]/10 rounded-full blur-xl"></div>
+          <div class="relative w-24 h-24 flex items-center justify-center bg-[#0d1525] border-2 border-dashed border-[#00f0ff]/30 rounded-full">
+            <span class="text-4xl">📋</span>
+          </div>
+        </div>
+        <h3 class="text-xl text-white font-mono mb-2">NO CONFIGURATIONS FOUND</h3>
+        <p class="text-gray-500 font-mono text-sm mb-6">Click the button above to create your first config</p>
       </div>
 
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <ConfigCard
-          v-for="config in configs"
-          :key="config.name"
-          :config="config"
-          @set-default="handleSetDefault"
-          @edit="handleEdit"
-          @delete="handleDelete"
-          @open-terminal="handleOpenTerminal"
-          @not-registered="handleNotRegistered"
-        />
+      <!-- 配置列表 -->
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <TransitionGroup name="list">
+          <ConfigCard
+            v-for="config in configs"
+            :key="config.name"
+            :config="config"
+            @set-default="handleSetDefault"
+            @edit="handleEdit"
+            @delete="handleDelete"
+            @open-terminal="handleOpenTerminal"
+            @not-registered="handleNotRegistered"
+            style="animation-delay: calc(var(--index) * 50ms);"
+            :style="{ '--index': configs.indexOf(config) }"
+          />
+        </TransitionGroup>
       </div>
     </main>
 
@@ -80,10 +123,10 @@
     <!-- ConfirmModal -->
     <ConfirmModal
       :visible="showDeleteModal"
-      :title="`删除配置: ${configToDelete}`"
+      :title="`DELETE CONFIG: ${configToDelete}`"
       :message="configToDelete === defaultConfig?.name
-        ? '⚠️ 当前默认配置，删除后将重置为 glm。确定要删除吗？'
-        : '确定要删除此配置吗？'"
+        ? '⚠️ This is the default configuration. After deletion, it will reset to glm. Are you sure?'
+        : 'Are you sure you want to delete this configuration?'"
       @confirm="confirmDelete"
       @cancel="showDeleteModal = false"
     />
@@ -141,7 +184,7 @@ async function loadConfigs() {
 async function handleSetDefault(name) {
   try {
     await setDefaultConfig(name);
-    toast.success('默认配置已更新');
+    toast.success('Default configuration updated');
     await loadConfigs();
   } catch (e) {
     toast.error(e.message);
@@ -161,7 +204,7 @@ function handleDelete(name) {
 async function confirmDelete() {
   try {
     await deleteConfig(configToDelete.value);
-    toast.success('配置已删除');
+    toast.success('Configuration deleted');
     showDeleteModal.value = false;
     await loadConfigs();
   } catch (e) {
@@ -205,7 +248,7 @@ async function handleWorkspaceSelected(workspace) {
     // 跳转到协议 URL
     window.location.href = url;
   } catch (e) {
-    toast.error(`无法打开终端: ${e.message}`);
+    toast.error(`Cannot open terminal: ${e.message}`);
   }
 
   showWorkspaceSelector.value = false;
@@ -213,10 +256,27 @@ async function handleWorkspaceSelected(workspace) {
 
 function handleProtocolRegister() {
   showProtocolRegisterModal.value = false;
-  toast.info('请在终端中以管理员身份运行: gnc register');
+  toast.info('Please run as administrator in terminal: gnc register');
 }
 
 onMounted(() => {
   loadConfigs();
 });
 </script>
+
+<style scoped>
+.list-enter-active {
+  transition: all 0.4s ease-out;
+}
+.list-leave-active {
+  transition: all 0.2s ease-in;
+}
+.list-enter-from {
+  opacity: 0;
+  transform: translateY(20px);
+}
+.list-leave-to {
+  opacity: 0;
+  transform: scale(0.9);
+}
+</style>

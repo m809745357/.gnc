@@ -1,90 +1,166 @@
-<!-- web/client/src/components/WorkspaceDetail.vue -->
 <template>
-  <div class="min-h-screen bg-gray-50 dark:bg-gray-900">
-    <header class="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4">
-      <div class="flex justify-between items-center max-w-6xl mx-auto">
-        <div class="flex items-center gap-4">
-          <button
-            @click="goBack"
-            class="text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white transition-colors"
-          >
-            ← 返回
-          </button>
-          <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
-            {{ isNew ? '创建工作区' : '编辑工作区' }}
-          </h1>
-        </div>
-        <div class="flex gap-3">
-          <button
-            @click="goBack"
-            class="px-4 py-2 rounded-lg bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-800 dark:text-white transition-colors"
-          >
-            取消
-          </button>
-          <button
-            @click="handleSave"
-            :disabled="!isValid || saving"
-            class="px-4 py-2 rounded-lg bg-blue-500 hover:bg-blue-600 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {{ saving ? '保存中...' : '保存' }}
-          </button>
+  <div class="relative">
+    <!-- 页面头部 -->
+    <header class="relative z-10 mb-8">
+      <div class="max-w-7xl mx-auto px-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+          <!-- 标题区域 -->
+          <div class="flex items-center gap-4">
+            <button
+              @click="goBack"
+              class="relative w-10 h-10 flex items-center justify-center bg-[#0d1525] border border-[#00f0ff]/30 rounded-lg hover:border-[#00f0ff]/60 transition-colors group"
+            >
+              <span class="text-gray-400 group-hover:text-[#00f0ff] transition-colors">←</span>
+            </button>
+            <div class="relative">
+              <div class="absolute -inset-2 bg-[#00f0ff]/20 rounded-lg blur-md"></div>
+              <div class="relative w-12 h-12 flex items-center justify-center bg-[#0d1525] border border-[#00f0ff]/40 rounded-lg">
+                <span class="text-[#00f0ff] text-2xl">{{ isNew ? '➕' : '✏️' }}</span>
+              </div>
+            </div>
+            <div>
+              <h1 class="text-3xl font-bold text-white font-mono tracking-tight">
+                {{ isNew ? 'NEW_WORKSPACE' : 'EDIT_WORKSPACE' }}
+              </h1>
+              <div class="flex items-center gap-2 mt-1">
+                <span class="w-1.5 h-1.5 bg-[#00f0ff] animate-pulse"></span>
+                <span class="text-xs text-[#00f0ff]/60 font-mono">GNC WORKSPACE SYSTEM</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 操作按钮 -->
+          <div class="flex items-center gap-3">
+            <button
+              @click="goBack"
+              class="relative px-5 py-2.5 text-sm font-mono rounded bg-white/5 text-gray-300 border border-gray-600/30 hover:bg-white/10 hover:border-gray-400/50 transition-all duration-300"
+            >
+              <span class="relative z-10">CANCEL</span>
+            </button>
+            <button
+              @click="handleSave"
+              :disabled="!isValid || saving"
+              class="relative px-5 py-2.5 text-sm font-mono rounded bg-[#00f0ff]/10 text-[#00f0ff] border border-[#00f0ff]/30 hover:bg-[#00f0ff]/20 hover:border-[#00f0ff]/60 hover:shadow-[0_0_20px_rgba(0,240,255,0.3)] transition-all duration-300 overflow-hidden group disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-none"
+            >
+              <span class="relative z-10">{{ saving ? 'SAVING...' : 'SAVE' }}</span>
+            </button>
+          </div>
         </div>
       </div>
     </header>
 
-    <main class="p-6 max-w-6xl mx-auto">
-      <div v-if="loading" class="text-center py-12 text-gray-500">
-        加载中...
+    <!-- 主内容区 -->
+    <main class="relative z-10 max-w-7xl mx-auto px-6">
+      <div v-if="loading" class="flex flex-col items-center justify-center py-20">
+        <div class="relative">
+          <div class="w-16 h-16 border-4 border-[#00f0ff]/20 rounded-full animate-spin"></div>
+          <div class="absolute top-0 left-0 w-16 h-16 border-4 border-[#00f0ff] rounded-full animate-spin border-t-transparent"></div>
+        </div>
+        <p class="mt-6 text-[#00f0ff]/60 font-mono text-sm">LOADING WORKSPACE...</p>
       </div>
 
-      <div v-else class="space-y-6 max-w-2xl">
-        <div>
-          <label class="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-300">工作区名称 *</label>
-          <input
-            v-model="form.name"
-            type="text"
-            placeholder="输入工作区名称"
-            class="w-full px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-blue-500 focus:outline-none text-gray-900 dark:text-white"
-            :class="{ 'border-red-500': errors.name }"
-          />
-          <p v-if="errors.name" class="text-red-500 text-sm mt-1">{{ errors.name }}</p>
-        </div>
+      <div v-else class="max-w-2xl mx-auto">
+        <!-- 表单卡片 -->
+        <div class="relative bg-[#0d1525]/80 backdrop-blur-sm rounded-lg border border-[#00f0ff]/20 overflow-hidden">
+          <!-- 扫描线效果 -->
+          <div class="absolute inset-0 opacity-5 pointer-events-none" style="background: repeating-linear-gradient(0deg, transparent, transparent 1px, rgba(0,240,255,0.1) 1px, rgba(0,240,255,0.1) 2px); background-size: 100% 4px;"></div>
+          <!-- 左边框装饰 -->
+          <div class="absolute left-0 top-0 bottom-0 w-[1px] bg-gradient-to-b from-transparent via-[#00f0ff]/40 to-transparent"></div>
 
-        <div>
-          <label class="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-300">工作区路径 *</label>
-          <input
-            v-model="form.path"
-            type="text"
-            placeholder="例如: C:/Users/Administrator/projects/backend"
-            class="w-full px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-blue-500 focus:outline-none text-gray-900 dark:text-white font-mono text-sm"
-            :class="{ 'border-red-500': errors.path }"
-          />
-          <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">必须是绝对路径，路径必须存在</p>
-          <p v-if="errors.path" class="text-red-500 text-sm mt-1">{{ errors.path }}</p>
-        </div>
+          <div class="relative p-8 space-y-6">
+            <!-- 工作区名称 -->
+            <div>
+              <label class="block text-sm font-mono mb-3 text-[#00f0ff]/80 flex items-center gap-2">
+                <span class="text-[#00f0ff]">&gt;</span>
+                WORKSPACE_NAME
+                <span class="text-red-500">*</span>
+              </label>
+              <div class="relative">
+                <input
+                  v-model="form.name"
+                  type="text"
+                  placeholder="Enter workspace name"
+                  class="w-full px-4 py-3 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono placeholder-gray-600 transition-colors"
+                  :class="{ 'border-red-500/50': errors.name }"
+                />
+                <div class="absolute bottom-0 left-0 right-0 h-[1px] bg-gradient-to-r from-[#00f0ff]/30 via-transparent to-transparent"></div>
+              </div>
+              <p v-if="errors.name" class="text-red-400 text-sm mt-2 font-mono flex items-center gap-2">
+                <span>⚠</span>
+                {{ errors.name }}
+              </p>
+            </div>
 
-        <div>
-          <label class="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-300">Shell 类型</label>
-          <select
-            v-model="form.shell"
-            class="w-full px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-blue-500 focus:outline-none text-gray-900 dark:text-white"
-          >
-            <option value="powershell">PowerShell (推荐)</option>
-            <option value="powershell-legacy">PowerShell 5.1</option>
-            <option value="git-bash">Git Bash</option>
-            <option value="cmd">命令提示符 (CMD)</option>
-          </select>
-          <p v-if="errors.shell" class="text-red-500 text-sm mt-1">{{ errors.shell }}</p>
-        </div>
+            <!-- 工作区路径 -->
+            <div>
+              <label class="block text-sm font-mono mb-3 text-[#00f0ff]/80 flex items-center gap-2">
+                <span class="text-[#00f0ff]">&gt;</span>
+                WORKSPACE_PATH
+                <span class="text-red-500">*</span>
+              </label>
+              <div class="relative">
+                <input
+                  v-model="form.path"
+                  type="text"
+                  placeholder="C:/Users/Administrator/projects/backend"
+                  class="w-full px-4 py-3 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono text-sm placeholder-gray-600 transition-colors"
+                  :class="{ 'border-red-500/50': errors.path }"
+                />
+                <div class="absolute bottom-0 left-0 right-0 h-[1px] bg-gradient-to-r from-[#00f0ff]/30 via-transparent to-transparent"></div>
+              </div>
+              <p class="text-xs text-gray-500 mt-2 font-mono flex items-center gap-2">
+                <span class="text-[#00f0ff]/60">&gt;</span>
+                Must be an absolute path, path must exist
+              </p>
+              <p v-if="errors.path" class="text-red-400 text-sm mt-2 font-mono flex items-center gap-2">
+                <span>⚠</span>
+                {{ errors.path }}
+              </p>
+            </div>
 
-        <div>
-          <label class="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-300">描述（可选）</label>
-          <textarea
-            v-model="form.description"
-            rows="3"
-            placeholder="输入工作区描述"
-            class="w-full px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-blue-500 focus:outline-none text-gray-900 dark:text-white resize-none"
-          ></textarea>
+            <!-- Shell 类型 -->
+            <div>
+              <label class="block text-sm font-mono mb-3 text-[#00f0ff]/80 flex items-center gap-2">
+                <span class="text-[#00f0ff]">&gt;</span>
+                SHELL_TYPE
+              </label>
+              <div class="relative">
+                <select
+                  v-model="form.shell"
+                  class="w-full px-4 py-3 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono transition-colors appearance-none cursor-pointer"
+                >
+                  <option value="powershell">PowerShell (Recommended)</option>
+                  <option value="powershell-legacy">PowerShell 5.1</option>
+                  <option value="git-bash">Git Bash</option>
+                  <option value="cmd">Command Prompt (CMD)</option>
+                </select>
+                <div class="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-[#00f0ff]/60">▼</div>
+                <div class="absolute bottom-0 left-0 right-0 h-[1px] bg-gradient-to-r from-[#00f0ff]/30 via-transparent to-transparent"></div>
+              </div>
+              <p v-if="errors.shell" class="text-red-400 text-sm mt-2 font-mono flex items-center gap-2">
+                <span>⚠</span>
+                {{ errors.shell }}
+              </p>
+            </div>
+
+            <!-- 描述 -->
+            <div>
+              <label class="block text-sm font-mono mb-3 text-[#00f0ff]/80 flex items-center gap-2">
+                <span class="text-[#00f0ff]">&gt;</span>
+                DESCRIPTION
+                <span class="text-gray-500">(OPTIONAL)</span>
+              </label>
+              <div class="relative">
+                <textarea
+                  v-model="form.description"
+                  rows="3"
+                  placeholder="Enter workspace description"
+                  class="w-full px-4 py-3 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white placeholder-gray-600 resize-none transition-colors"
+                ></textarea>
+                <div class="absolute bottom-0 left-0 right-0 h-[1px] bg-gradient-to-r from-[#00f0ff]/30 via-transparent to-transparent"></div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </main>
@@ -145,11 +221,11 @@ function validate() {
   errors.value = {};
 
   if (!form.value.name.trim()) {
-    errors.value.name = '工作区名称不能为空';
+    errors.value.name = 'Workspace name is required';
   }
 
   if (!form.value.path.trim()) {
-    errors.value.path = '工作区路径不能为空';
+    errors.value.path = 'Workspace path is required';
   }
 
   // 验证路径格式
@@ -158,9 +234,9 @@ function validate() {
   const hasTraversal = path.includes('..');
 
   if (path && !isAbsolutePath) {
-    errors.value.path = '路径必须是绝对路径';
+    errors.value.path = 'Path must be absolute';
   } else if (path && hasTraversal) {
-    errors.value.path = '路径不能包含 ..';
+    errors.value.path = 'Path cannot contain ..';
   }
 
   return Object.keys(errors.value).length === 0;
@@ -168,7 +244,7 @@ function validate() {
 
 async function handleSave() {
   if (!validate()) {
-    toast.error('请检查表单填写是否正确');
+    toast.error('Please check form inputs');
     return;
   }
 
@@ -184,10 +260,10 @@ async function handleSave() {
 
     if (isNew.value) {
       await createWorkspace(data);
-      toast.success('工作区创建成功');
+      toast.success('Workspace created successfully');
     } else {
       await updateWorkspace(workspaceId.value, data);
-      toast.success('工作区更新成功');
+      toast.success('Workspace updated successfully');
     }
 
     goBack();

@@ -1,4 +1,3 @@
-<!-- web/client/src/components/WorkspaceSelector.vue -->
 <template>
   <Teleport to="body">
     <Transition
@@ -10,7 +9,7 @@
       leave-to-class="opacity-0"
     >
       <div v-if="visible" class="fixed inset-0 z-50 flex items-center justify-center">
-        <div class="absolute inset-0 bg-black/60" @click="handleCancel"></div>
+        <div class="absolute inset-0 bg-black/80 backdrop-blur-sm" @click="handleCancel"></div>
 
         <Transition
           enter-active-class="transition ease-out duration-200"
@@ -20,62 +19,90 @@
           leave-from-class="opacity-100 scale-100"
           leave-to-class="opacity-0 scale-95"
         >
-          <div v-if="visible" class="relative bg-white dark:bg-gray-800 rounded-lg p-6 max-w-2xl w-full mx-4 shadow-2xl">
-            <h3 class="text-xl font-semibold mb-4 text-gray-900 dark:text-white">选择工作区</h3>
+          <div v-if="visible" class="relative bg-[#0d1525]/95 backdrop-blur-xl rounded-lg border border-[#00f0ff]/30 max-w-2xl w-full mx-4 shadow-2xl overflow-hidden">
+            <!-- 顶部装饰线 -->
+            <div class="h-[2px] bg-gradient-to-r from-transparent via-[#00f0ff] to-transparent"></div>
 
-            <!-- 空列表状态 -->
-            <div v-if="workspaces.length === 0" class="py-8 text-center">
-              <div class="text-5xl mb-3">📋</div>
-              <p class="text-gray-600 dark:text-gray-300 mb-2">暂无工作区</p>
-              <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">
-                请先创建工作区，然后返回此处使用"在终端中打开"功能
-              </p>
-              <button
-                @click="goToWorkspaceManagement"
-                class="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors"
-              >
-                去管理工作区
-              </button>
+            <!-- 头部 -->
+            <div class="px-8 py-6 border-b border-[#00f0ff]/10">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 flex items-center justify-center bg-[#00f0ff]/10 border border-[#00f0ff]/30 rounded-lg">
+                  <span class="text-[#00f0ff] text-xl">📁</span>
+                </div>
+                <h3 class="text-xl font-semibold text-white font-mono tracking-wide">SELECT_WORKSPACE</h3>
+              </div>
             </div>
 
-            <!-- 工作区列表 -->
-            <div v-else class="space-y-3 max-h-96 overflow-y-auto">
-              <button
-                v-for="workspace in workspaces"
-                :key="workspace.id"
-                @click="handleSelect(workspace)"
-                class="w-full text-left p-4 rounded-lg bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:border-blue-500 dark:hover:border-blue-500 transition-colors"
-              >
-                <div class="flex items-start justify-between">
-                  <div class="flex-1">
-                    <div class="flex items-center gap-2 mb-1">
-                      <span class="text-lg">📁</span>
-                      <span class="font-semibold text-gray-900 dark:text-white">{{ workspace.name }}</span>
-                    </div>
-                    <p class="text-sm text-gray-600 dark:text-gray-400 font-mono">{{ workspace.path }}</p>
-                    <div class="flex items-center gap-3 mt-2 text-sm text-gray-500 dark:text-gray-400">
-                      <span class="flex items-center gap-1">
-                        <span>🛠</span>
-                        <span>{{ shellLabel(workspace.shell) }}</span>
-                      </span>
-                      <span v-if="workspace.description">|</span>
-                      <span v-if="workspace.description" class="truncate max-w-48">{{ workspace.description }}</span>
-                    </div>
+            <!-- 内容 -->
+            <div class="p-8">
+              <!-- 空列表状态 -->
+              <div v-if="workspaces.length === 0" class="py-12 text-center">
+                <div class="relative mb-6">
+                  <div class="absolute -inset-3 bg-[#00f0ff]/10 rounded-full blur-xl"></div>
+                  <div class="relative w-24 h-24 flex items-center justify-center mx-auto bg-[#0d1525] border-2 border-dashed border-[#00f0ff]/30 rounded-full">
+                    <span class="text-4xl">📋</span>
                   </div>
-                  <span class="text-gray-400">→</span>
                 </div>
-              </button>
+                <p class="text-gray-400 font-mono mb-2">NO_WORKSPACES_FOUND</p>
+                <p class="text-sm text-gray-500 mb-6 font-mono leading-relaxed">
+                  Please create a workspace first, then return here to use the "Open in Terminal" feature.
+                </p>
+                <button
+                  @click="goToWorkspaceManagement"
+                  class="relative px-6 py-2.5 text-sm font-mono rounded bg-[#00f0ff]/10 text-[#00f0ff] border border-[#00f0ff]/30 hover:bg-[#00f0ff]/20 hover:border-[#00f0ff]/60 hover:shadow-[0_0_20px_rgba(0,240,255,0.3)] transition-all duration-300 overflow-hidden"
+                >
+                  <span class="relative z-10">GO_TO_WORKSPACE_MANAGEMENT</span>
+                </button>
+              </div>
+
+              <!-- 工作区列表 -->
+              <div v-else class="space-y-3 max-h-96 overflow-y-auto pr-2">
+                <button
+                  v-for="workspace in workspaces"
+                  :key="workspace.id"
+                  @click="handleSelect(workspace)"
+                  class="group relative w-full text-left p-5 rounded-lg bg-[#0a0e27]/50 border border-[#00f0ff]/10 hover:border-[#00f0ff]/40 transition-all duration-300 overflow-hidden"
+                >
+                  <!-- 光效背景 -->
+                  <div class="absolute inset-0 bg-gradient-to-r from-[#00f0ff]/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+
+                  <div class="relative flex items-start justify-between">
+                    <div class="flex-1">
+                      <div class="flex items-center gap-3 mb-2">
+                        <span class="text-xl">📁</span>
+                        <span class="font-semibold text-white font-mono">{{ workspace.name }}</span>
+                      </div>
+                      <div class="flex items-center gap-2 mb-2">
+                        <span class="text-[#00f0ff]/60 font-mono text-sm">&gt;</span>
+                        <p class="text-sm text-gray-400 font-mono truncate">{{ workspace.path }}</p>
+                      </div>
+                      <div class="flex items-center gap-3 text-sm text-gray-500">
+                        <span class="flex items-center gap-2">
+                          <span>🛠</span>
+                          <span class="font-mono">{{ shellLabel(workspace.shell) }}</span>
+                        </span>
+                        <span v-if="workspace.description" class="text-gray-400">|</span>
+                        <span v-if="workspace.description" class="truncate font-mono">{{ workspace.description }}</span>
+                      </div>
+                    </div>
+                    <span class="text-[#00f0ff]/40 group-hover:text-[#00f0ff] transition-colors">→</span>
+                  </div>
+                </button>
+              </div>
             </div>
 
             <!-- 底部按钮 -->
-            <div v-if="workspaces.length > 0" class="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-200 dark:border-gray-700">
+            <div v-if="workspaces.length > 0" class="px-8 py-6 border-t border-[#00f0ff]/10 flex justify-end">
               <button
                 @click="handleCancel"
-                class="px-4 py-2 rounded-lg bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-800 dark:text-white transition-colors"
+                class="relative px-6 py-2.5 text-sm font-mono rounded bg-white/5 text-gray-300 border border-gray-600/30 hover:bg-white/10 hover:border-gray-400/50 transition-all duration-300"
               >
-                取消
+                <span class="relative z-10">CANCEL</span>
               </button>
             </div>
+
+            <!-- 底部装饰线 -->
+            <div class="h-[2px] bg-gradient-to-r from-transparent via-[#00f0ff]/50 to-transparent"></div>
           </div>
         </Transition>
       </div>

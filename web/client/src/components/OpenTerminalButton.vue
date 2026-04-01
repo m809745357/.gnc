@@ -1,12 +1,14 @@
-<!-- web/client/src/components/OpenTerminalButton.vue -->
 <template>
   <button
     @click="handleClick"
-    class="px-3 py-1.5 text-sm rounded bg-blue-500 hover:bg-blue-600 text-white transition-colors"
+    class="relative px-4 py-2 text-sm font-mono rounded bg-green-500/10 text-green-400 border border-green-500/30 hover:bg-green-500/20 hover:border-green-500/60 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)] transition-all duration-300 overflow-hidden"
     :disabled="loading"
     :class="{ 'opacity-50 cursor-not-allowed': loading }"
   >
-    {{ loading ? '检查中...' : '在终端中打开' }}
+    <span class="relative z-10 flex items-center gap-2">
+      <span v-if="loading" class="w-3 h-3 border-2 border-green-500/30 border-t-green-500 rounded-full animate-spin"></span>
+      <span>{{ loading ? 'CHECKING...' : 'OPEN_TERMINAL' }}</span>
+    </span>
   </button>
 </template>
 
