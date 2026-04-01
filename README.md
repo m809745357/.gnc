@@ -7,10 +7,41 @@
 ```
 ~/.gnc/
 ├── configs/              # 配置文件目录
+│   ├── notifications.json  # 通知系统配置
 │   ├── glm.json         # GLM 模型配置
 │   ├── glm-pro.json     # GLM-Pro 模型配置
 │   ├── default.json     # 默认 Claude Sonnet 配置
 │   └── ...              # 其他配置
+├── scripts/              # PowerShell 脚本
+│   ├── notify-hook.ps1       # Claude Code Hook Handler
+│   ├── system-toast.ps1      # 系统通知脚本
+│   ├── desktop-toast.ps1     # 桌面弹窗脚本
+│   ├── play-sound.ps1        # 声音播放脚本
+│   └── ...                   # 其他脚本
+├── sounds/               # 提示音目录（用户数据，不提交到 git）
+│   └── README.txt
+├── web/                  # Web 管理后台
+│   ├── server/             # Express 后端
+│   │   ├── src/
+│   │   │   ├── routes/
+│   │   │   │   ├── config.js       # 配置管理 API
+│   │   │   │   ├── workspace.js   # 工作区 API
+│   │   │   │   └── notification.js # 通知 API
+│   │   │   └── utils/
+│   │   │       └── websocket.js   # WebSocket 服务
+│   │   └── tests/
+│   │       └── notification.test.js
+│   └── client/             # Vue 3 前端
+│       ├── src/
+│       │   ├── views/
+│       │   │   └── NotificationSettings.vue  # 通知设置页面
+│       │   ├── components/
+│       │   │   └── NotificationToast.vue     # 通知 Toast 组件
+│       │   ├── composables/
+│       │   │   └── useWebSocket.js           # WebSocket 管理
+│       │   └── api/
+│       │       └── notification.js           # 通知 API
+│       └── dist/           # 构建产物
 ├── gnc.sh              # Bash 脚本
 ├── gnc.ps1             # PowerShell 脚本
 ├── default             # 当前默认配置名称
@@ -57,6 +88,62 @@ gnc use glm-pro
 gnc
 ```
 
+## 🔔 通知系统
+
+GNC 支持多渠道实时通知，基于 Claude Code hooks 自动推送通知。
+
+### 支持的渠道
+
+| 渠道 | 说明 |
+|------|------|
+| 系统通知 | Windows 原生 Toast 通知 |
+| 桌面弹窗 | 自定义 WPF 弹窗 |
+| Web 推送 | Web 界面实时显示 |
+
+### 支持的事件
+
+| 事件 | 说明 |
+|------|------|
+| 用户发送消息 | `user-prompt-submit` |
+| 工具开始执行 | `tool-use-start` |
+| 工具执行完成 | `tool-use-end` |
+| Claude 通知 | `notification` |
+| 任务完成 | `stop` |
+
+### 启动 Web 管理后台
+
+```bash
+# 方式一：使用 gnc 命令（推荐）
+gnc web
+
+# 方式二：手动启动
+cd ~/.gnc/web/server && npm start
+```
+
+启动后访问 http://localhost:3000 进入 Web 管理后台，可在"通知设置"页面配置通知行为。
+
+### 配置 Claude Code Hooks
+
+在 Claude Code 配置文件（`~/.claude/settings.json` 或项目级配置）中添加：
+
+```json
+{
+  "hooks": {
+    "user-prompt-submit": "powershell -File \"$USERPROFILE\\.gnc\\scripts\\notify-hook.ps1\" -Event user-prompt-submit -Workspace \"$CLAUDE_WORKSPACE\"",
+    "tool-use-start": "powershell -File \"$USERPROFILE\\.gnc\\scripts\\notify-hook.ps1\" -Event tool-use-start -Workspace \"$CLAUDE_WORKSPACE\"",
+    "tool-use-end": "powershell -File \"$USERPROFILE\\.gnc\\scripts\\notify-hook.ps1\" -Event tool-use-end -Workspace \"$CLAUDE_WORKSPACE\"",
+    "notification": "powershell -File \"$USERPROFILE\\.gnc\\scripts\\notify-hook.ps1\" -Event notification -Workspace \"$CLAUDE_WORKSPACE\" -Message \"$CLAUDE_NOTIFICATION\"",
+    "stop": "powershell -File \"$USERPROFILE\\.gnc\\scripts\\notify-hook.ps1\" -Event stop -Workspace \"$CLAUDE_WORKSPACE\""
+  }
+}
+```
+
+### 安装 BurntToast（可选，推荐）
+
+```powershell
+Install-Module -Name BurntToast -Scope CurrentUser -Force
+```
+
 ## 📖 命令详解
 
 | 命令 | 说明 |
@@ -69,10 +156,17 @@ gnc
 
 ## 💡 工作流程
 
-1. **查看可用配置**：`gnc list`
-2. **临时使用配置**：`gnc glm-pro`
-3. **设置默认配置**：`gnc use glm-pro`
-4. **使用默认配置**：直接 `gnc`
+### 配置切换流程
+1. 查看可用配置：`gnc list`
+2. 临时使用配置：`gnc glm-pro`
+3. 设置默认配置：`gnc use glm-pro`
+4. 使用默认配置：直接 `gnc`
+
+### 通知系统工作流程
+1. 启动 Web 服务：`gnc web`
+2. 配置通知行为：在 Web 界面"通知设置"页面
+3. 配置 Claude Code hooks：在配置文件中添加 hooks
+4. 开始使用：Claude Code 事件触发时自动收到通知
 
 ## 🔧 添加自定义配置
 
