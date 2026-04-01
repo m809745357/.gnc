@@ -1,4 +1,4 @@
-# GNC Configuration Management Script
+﻿# GNC Configuration Management Script
 
 param(
     [Parameter(Position=0)]
@@ -80,6 +80,12 @@ function Show-ConfigList {
 
     foreach ($configFile in $configFiles) {
         $configName = $configFile.BaseName
+
+        # 跳过非模型配置文件
+        if ($configName -eq "notifications") {
+            continue
+        }
+
         $isDefault = ""
 
         if ($configName -eq $currentDefault) {
@@ -111,7 +117,7 @@ function Start-WebDashboard {
     # 检测协议是否已注册
     if (-not (Check-ProtocolRegistered)) {
         Write-Host ""
-        Write-Host "⚠️  首次使用'在终端中打开'功能需要注册协议" -ForegroundColor Yellow
+        Write-Host "首次使用'在终端中打开'功能需要注册协议" -ForegroundColor Yellow
         Write-Host "   请运行: gnc register" -ForegroundColor Yellow
         Write-Host ""
     }

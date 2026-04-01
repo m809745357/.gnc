@@ -6,23 +6,59 @@ param(
     [string]$ProtocolUrl
 )
 
-# 加载 System.Web 模块用于 URL 解码
-Add-Type -AssemblyName System.Web
+# 获取用户主目录
+$userProfile = [System.Environment]::GetFolderPath('UserProfile')
+if ([string]::IsNullOrWhiteSpace($userProfile)) {
+    $userProfile = $env:USERPROFILE
+}
+if ([string]::IsNullOrWhiteSpace($userProfile)) {
+    $userProfile = "$env:HOME"
+}
+if ([string]::IsNullOrWhiteSpace($userProfile)) {
+    $userProfile = "C:\Users\Administrator"
+}
 
-# 获取工作区目录
-$workspaceDir = "$env:USERPROFILE\.gnc\workspaces"
+$ErrorActionPreference = 'Continue'
+
+try {
+    # 加载必要的程序集
+    Add-Type -AssemblyName System.Web
+    Add-Type -AssemblyName System.Windows.Forms
+} catch {
+    [System.Windows.Forms.MessageBox]::Show(
+        "无法加载必要的组件: $_",
+        "GNC 协议错误",
+        [System.Windows.Forms.MessageBoxButtons]::OK,
+        [System.Windows.Forms.MessageBoxIcon]::Error
+    )
+    exit 1
+}
 
 # 解析协议 URL
 try {
-    # 移除协议前缀
-    $queryString = $ProtocolUrl -replace '^gnc://claude\?', ''
+    # 使用正则表达式提取查询字符串
+    if ($ProtocolUrl -match '\?(.+)$') {
+        $queryString = $matches[1]
+    } else {
+        $queryString = ""
+    }
 
-    # 解析查询参数
-    $params = [System.Web.HttpUtility]::ParseQueryString($queryString)
+    # 手动解析参数
+    $params = @{}
+    if ($queryString) {
+        foreach ($pair in $queryString.Split('&')) {
+            $kv = $pair.Split('=')
+            if ($kv.Count -eq 2) {
+                $name = [System.Web.HttpUtility]::UrlDecode($kv[0])
+                $value = [System.Web.HttpUtility]::UrlDecode($kv[1])
+                $params[$name] = $value
+            }
+        }
+    }
 
-    $configName = [System.Web.HttpUtility]::UrlDecode($params['config'])
-    $targetPath = [System.Web.HttpUtility]::UrlDecode($params['dir'])
-    $shellType = [System.Web.HttpUtility]::UrlDecode($params['shell'])
+    $configName = $params['config']
+    $targetPath = $params['dir']
+    $shellType = $params['shell']
 
     if ([string]::IsNullOrWhiteSpace($shellType)) {
         $shellType = 'powershell'
@@ -37,7 +73,11 @@ try {
     exit 1
 }
 
-# 读取所有工作区并验证路径
+# 获取工作区目录
+$userProfile = [System.Environment]::GetEnvironmentVariable('USERPROFILE')
+$workspaceDir = Join-Path $userProfile '.gnc\workspaces'
+
+# 验证路径
 try {
     $validPaths = @()
 
@@ -50,10 +90,9 @@ try {
         }
     }
 
-    # 验证路径是否在工作区列表中
     if ($targetPath -notin $validPaths) {
         [System.Windows.Forms.MessageBox]::Show(
-            "无效的工作区路径，该路径不在已配置的工作区列表中。",
+            "无效的工作区路径: $targetPath",
             "GNC 协议错误",
             [System.Windows.Forms.MessageBoxButtons]::OK,
             [System.Windows.Forms.MessageBoxIcon]::Error
@@ -70,51 +109,67 @@ try {
     exit 1
 }
 
-# 根据 shell 类型生成启动命令
+# 启动终端
 try {
+    $command = $null
+    $exePath = $null
+    $arguments = @()
+
+    # 转换路径为 Windows 格式
+    $windowsPath = $targetPath -replace '/', '\'
+
+    # 获取 gnc.ps1 的完整路径
+    $actualUserProfile = $env:USERPROFILE
+    if ([string]::IsNullOrWhiteSpace($actualUserProfile)) {
+        $actualUserProfile = "C:\Users\Administrator"
+    }
+    $gncScriptPath = "$actualUserProfile\.gnc\gnc.ps1"
+
     switch ($shellType) {
         'powershell' {
-            # 检测 PowerShell 7+ 是否可用
             $pwshExe = Get-Command pwsh.exe -ErrorAction SilentlyContinue
-            $powerShellExe = if ($pwshExe) { $pwshExe.Source } else { "powershell.exe" }
-
-            $command = "cd '$targetPath'; if (`$LASTEXITCODE -eq 0) { gnc '$configName' }"
-            Start-Process $powerShellExe -ArgumentList '-NoExit', '-Command', $command
+            if ($pwshExe) {
+                $exePath = $pwshExe.Path
+            } else {
+                $exePath = "powershell.exe"
+            }
+            $command = "Set-Location '$windowsPath'; & '$gncScriptPath' '$configName'"
+            $arguments = @('-NoExit', '-Command', $command)
         }
 
         'powershell-legacy' {
-            $command = "cd '$targetPath'; if (`$LASTEXITCODE -eq 0) { gnc '$configName' }"
-            Start-Process powershell.exe -ArgumentList '-NoExit', '-Command', $command
+            $exePath = "powershell.exe"
+            $command = "Set-Location '$windowsPath'; & '$gncScriptPath' '$configName'"
+            $arguments = @('-NoExit', '-Command', $command)
         }
 
         'git-bash' {
-            # 检测 Git Bash 路径
             $gitBashPaths = @(
                 "$env:ProgramFiles\Git\bin\bash.exe",
                 "${env:ProgramFiles(x86)}\Git\bin\bash.exe",
                 "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe",
                 $env:GIT_BASH_PATH
             )
-
-            $gitBashPath = $gitBashPaths | Where-Object { Test-Path $_ } | Select-Object -First 1
-
-            if (-not $gitBashPath) {
+            $exePath = $gitBashPaths | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $exePath) {
                 [System.Windows.Forms.MessageBox]::Show(
-                    "未找到 Git Bash，请安装 Git 或选择其他 shell 类型。",
+                    "未找到 Git Bash",
                     "GNC 协议错误",
                     [System.Windows.Forms.MessageBoxButtons]::OK,
                     [System.Windows.Forms.MessageBoxIcon]::Error
                 )
                 exit 1
             }
-
-            $command = "cd '$targetPath' && gnc '$configName' && exec bash"
-            Start-Process $gitBashPath -ArgumentList '-l', '-i', '-c', $command
+            $bashPath = $targetPath -replace '\\', '/' -replace '^([A-Z]):', '/$1'
+            $bashGncPath = $gncScriptPath -replace '\\', '/'
+            $command = "cd '$bashPath' && powershell.exe -File '$bashGncPath' '$configName' && exec bash"
+            $arguments = @('-l', '-i', '-c', $command)
         }
 
         'cmd' {
-            $command = "cd /d $targetPath && gnc $configName"
-            Start-Process cmd.exe -ArgumentList '/k', $command
+            $exePath = "cmd.exe"
+            $command = "cd /d `"$windowsPath`" && powershell.exe -File `"$gncScriptPath`" $configName"
+            $arguments = @('/k', $command)
         }
 
         default {
@@ -127,6 +182,8 @@ try {
             exit 1
         }
     }
+
+    Start-Process -FilePath $exePath -ArgumentList $arguments -PassThru -NoNewWindow
 } catch {
     [System.Windows.Forms.MessageBox]::Show(
         "无法启动终端: $_",
