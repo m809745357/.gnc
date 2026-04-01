@@ -22,7 +22,7 @@ async function getDefaultConfigName() {
 router.get('/configs', async (req, res) => {
   try {
     const files = await fs.readdir(CONFIGS_DIR);
-    const jsonFiles = files.filter(f => f.endsWith('.json'));
+    const jsonFiles = files.filter(f => f.endsWith('.json') && f !== 'notifications.json');
 
     const defaultName = await getDefaultConfigName();
 

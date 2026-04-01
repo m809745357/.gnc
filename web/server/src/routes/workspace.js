@@ -17,6 +17,39 @@ const execPromise = promisify(exec);
 // 允许的 shell 类型
 const VALID_SHELLS = ['powershell', 'powershell-legacy', 'git-bash', 'cmd'];
 
+// 读取 JSON 文件并处理可能的 BOM
+async function readJSON(filePath) {
+  const content = await fs.readFile(filePath, 'utf8');
+  // UTF-8 BOM 是 \uFEFF
+  const bomlessContent = content.replace(/^\uFEFF/, '');
+  return JSON.parse(bomlessContent);
+}
+
+// 路径规范化函数：统一分隔符、移除末尾斜杠、Trim
+function normalizePath(filePath) {
+  let normalized = filePath.replace(/\\/g, '/').trim();
+  if (normalized.endsWith('/')) {
+    normalized = normalized.slice(0, -1);
+  }
+  return normalized.toLowerCase();
+}
+
+// 检查路径重复
+async function checkDuplicatePath(normalizedPath, excludeId = null) {
+  const files = await fs.readdir(WORKSPACES_DIR);
+  for (const file of files) {
+    if (file.endsWith('.json') && file !== `${excludeId}.json`) {
+      try {
+        const content = await readJSON(path.join(WORKSPACES_DIR, file));
+        if (normalizePath(content.path) === normalizedPath) {
+          return true;
+        }
+      } catch {}
+    }
+  }
+  return false;
+}
+
 // 验证路径格式
 function isValidPathFormat(path) {
   // 检查是否是绝对路径（Windows 或 Unix 风格）
@@ -45,7 +78,7 @@ router.get('/workspaces', async (req, res) => {
       jsonFiles.map(async (file) => {
         const filePath = path.join(WORKSPACES_DIR, file);
         try {
-          const content = JSON.parse(await fs.readFile(filePath, 'utf8'));
+          const content = await readJSON(filePath);
           return content;
         } catch (error) {
           console.error(`Failed to read workspace file ${file}:`, error);
@@ -103,12 +136,17 @@ router.post('/workspaces', async (req, res) => {
     });
   }
 
-  // 统一路径分隔符为正斜杠
-  const normalizedPath = workspacePath.replace(/\\/g, '/');
+  // 路径规范化：统一分隔符、移除末尾斜杠、Trim
+  let normalizedPathForStorage = workspacePath.replace(/\\/g, '/').trim();
+  if (normalizedPathForStorage.endsWith('/')) {
+    normalizedPathForStorage = normalizedPathForStorage.slice(0, -1);
+  }
+  // 用于比较的规范化路径（小写，Windows 路径不区分大小写）
+  const normalizedPathForCompare = normalizedPathForStorage.toLowerCase();
 
-  // 校验路径是否存在
+  // 校验路径是否存在（使用原始路径格式）
   try {
-    await fs.access(normalizedPath.replace(/\//g, '\\')); // Windows 路径检查
+    await fs.access(workspacePath.replace(/\//g, '\\')); // Windows 路径检查
   } catch {
     return res.status(400).json({
       error: {
@@ -134,24 +172,15 @@ router.post('/workspaces', async (req, res) => {
   // 确保目录存在
   await fs.mkdir(WORKSPACES_DIR, { recursive: true });
 
-  // 检查路径重复
-  const files = await fs.readdir(WORKSPACES_DIR);
-  for (const file of files) {
-    if (file.endsWith('.json')) {
-      const filePath = path.join(WORKSPACES_DIR, file);
-      try {
-        const content = JSON.parse(await fs.readFile(filePath, 'utf8'));
-        if (content.path === normalizedPath) {
-          return res.status(409).json({
-            error: {
-              code: 'DUPLICATE_PATH',
-              message: '该路径已存在工作区',
-              details: { field: 'path', value: workspacePath }
-            }
-          });
-        }
-      } catch {}
-    }
+  // 检查路径重复（使用规范化路径比较）
+  if (await checkDuplicatePath(normalizedPathForCompare)) {
+    return res.status(409).json({
+      error: {
+        code: 'DUPLICATE_PATH',
+        message: '该路径已存在工作区',
+        details: { field: 'path', value: workspacePath }
+      }
+    });
   }
 
   // 生成 UUID
@@ -162,7 +191,7 @@ router.post('/workspaces', async (req, res) => {
   const workspace = {
     id,
     name: name.trim(),
-    path: normalizedPath,
+    path: normalizedPathForStorage, // 存储保留原始大小写的规范化路径
     shell: shellType,
     description: description || '',
     createdAt: now,
@@ -194,7 +223,7 @@ router.get('/workspaces/:id', async (req, res) => {
 
   try {
     await fs.access(filePath);
-    const content = JSON.parse(await fs.readFile(filePath, 'utf8'));
+    const content = await readJSON(filePath);
     res.json(content);
   } catch (err) {
     if (err.code === 'ENOENT') {
@@ -248,7 +277,7 @@ router.put('/workspaces/:id', async (req, res) => {
   }
 
   // 读取现有工作区
-  const existingWorkspace = JSON.parse(await fs.readFile(filePath, 'utf8'));
+  const existingWorkspace = await readJSON(filePath);
 
   // 准备更新数据
   const updates = {};
@@ -278,36 +307,33 @@ router.put('/workspaces/:id', async (req, res) => {
       });
     }
 
-    const normalizedPath = workspacePath.replace(/\\/g, '/');
+    // 路径规范化：统一分隔符、移除末尾斜杠、Trim
+    let normalizedPathForStorage = workspacePath.replace(/\\/g, '/').trim();
+    if (normalizedPathForStorage.endsWith('/')) {
+      normalizedPathForStorage = normalizedPathForStorage.slice(0, -1);
+    }
+    const normalizedPathForCompare = normalizedPathForStorage.toLowerCase();
 
     // 校验路径是否存在
     try {
-      await fs.access(normalizedPath.replace(/\//g, '\\'));
+      await fs.access(workspacePath.replace(/\//g, '\\'));
     } catch {
       return res.status(400).json({
         error: { code: 'INVALID_PATH', message: '路径不存在或无法访问' }
       });
     }
 
-    // 检查路径重复（排除自己）
-    const files = await fs.readdir(WORKSPACES_DIR);
-    for (const file of files) {
-      if (file.endsWith('.json') && file !== `${id}.json`) {
-        try {
-          const content = JSON.parse(await fs.readFile(path.join(WORKSPACES_DIR, file), 'utf8'));
-          if (content.path === normalizedPath) {
-            return res.status(409).json({
-              error: {
-                code: 'DUPLICATE_PATH',
-                message: '该路径已存在于其他工作区'
-              }
-            });
-          }
-        } catch {}
-      }
+    // 检查路径重复（排除自己，使用规范化路径比较）
+    if (await checkDuplicatePath(normalizedPathForCompare, id)) {
+      return res.status(409).json({
+        error: {
+          code: 'DUPLICATE_PATH',
+          message: '该路径已存在于其他工作区'
+        }
+      });
     }
 
-    updates.path = normalizedPath;
+    updates.path = normalizedPathForStorage;
   }
 
   if (shell !== undefined) {
