@@ -1,0 +1,17 @@
+{
+  "enabled": true,
+  "channels": {
+    "system": { "enabled": true, "priority": 1 },
+    "desktop": { "enabled": true, "priority": 2 },
+    "web": { "enabled": true, "priority": 3 }
+  },
+  "hooks": {
+    "user-prompt-submit": { "enabled": true, "sound": false },
+    "tool-use-start": { "enabled": true, "sound": false },
+    "tool-use-end": { "enabled": true, "sound": false },
+    "notification": { "enabled": true, "sound": true },
+    "stop": { "enabled": true, "sound": true }
+  },
+  "soundEnabled": true,
+  "soundFile": "default"
+}
