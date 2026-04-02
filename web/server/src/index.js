@@ -9,7 +9,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // 中间件
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 
 // 开发模式 CORS
 if (process.env.NODE_ENV === 'development') {
@@ -26,6 +26,7 @@ app.use('/api', require('./routes/workspace'));
 app.use('/api', require('./routes/notification'));
 app.use('/api', require('./routes/stats'));
 app.use('/api', require('./routes/budget'));
+app.use('/api', require('./routes/proxy'));
 
 // SPA 路由支持
 app.get('*', (req, res) => {

@@ -49,6 +49,8 @@ function Show-Help {
     Write-Host "  web --port [port]   Start web dashboard on specific port" -ForegroundColor Cyan
     Write-Host "  register            Register GNC protocol" -ForegroundColor Cyan
     Write-Host "  unregister          Unregister GNC protocol" -ForegroundColor Cyan
+    Write-Host "  start-proxy         Start the token tracking proxy (persistent)" -ForegroundColor Cyan
+    Write-Host "  stop-proxy          Stop the token tracking proxy" -ForegroundColor Cyan
     Write-Host "  help                Show this help" -ForegroundColor Cyan
     Write-Host ""
     Write-Host "Examples:" -ForegroundColor Cyan
@@ -56,6 +58,10 @@ function Show-Help {
     Write-Host "  gnc list                   List all configs" -ForegroundColor Cyan
     Write-Host "  gnc use glm-pro            Set glm-pro as default" -ForegroundColor Cyan
     Write-Host "  gnc                        Use default config (current: $currentDefault)" -ForegroundColor Cyan
+    Write-Host "  gnc start-proxy            Start proxy for all gnc instances" -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "Note: Token tracking proxy intercepts API calls automatically." -ForegroundColor Yellow
+    Write-Host "      Multiple gnc instances share the same proxy." -ForegroundColor Yellow
     Write-Host ""
 }
 
@@ -273,6 +279,92 @@ if ($ConfigName -eq "unregister") {
     exit $(if ($result) { 0 } else { 1 })
 }
 
+if ($ConfigName -eq "start-proxy") {
+    Write-Host "Starting GNC Token Tracking Proxy..." -ForegroundColor Cyan
+
+    $port = 9001
+    $apiBaseUrl = "http://localhost:3000"
+    $logFile = "$env:USERPROFILE\.gnc\logs\proxy-debug.log"
+
+    # 确保日志目录存在
+    $logDir = Split-Path $logFile -Parent
+    if (-not (Test-Path $logDir)) {
+        New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+    }
+
+    # 检查端口是否已被占用
+    $portInUse = $false
+    try {
+        $tcpConnection = New-Object System.Net.Sockets.TcpClient
+        $tcpConnection.Connect("localhost", $port)
+        $portInUse = $tcpConnection.Connected
+        $tcpConnection.Close()
+    } catch {
+        $portInUse = $false
+    }
+
+    if ($portInUse) {
+        Write-Host "Proxy is already running on port $port" -ForegroundColor Yellow
+        exit 1
+    }
+
+    # 启动代理
+    $proxyScript = "$env:USERPROFILE\.gnc\scripts\proxy-server.ps1"
+    if (-not (Test-Path $proxyScript)) {
+        Write-Host "Proxy script not found: $proxyScript" -ForegroundColor Red
+        exit 1
+    }
+
+    $processInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $processInfo.FileName = "powershell.exe"
+    $processInfo.Arguments = "-NoProfile -ExecutionPolicy Bypass -Command `"& '$proxyScript' -Port $port -ApiBaseUrl '$apiBaseUrl' -LogFile '$logFile' -Verbose`""
+    $processInfo.UseShellExecute = $false
+    $processInfo.CreateNoWindow = $true
+
+    $process = [System.Diagnostics.Process]::Start($processInfo)
+    Start-Sleep -Milliseconds 500
+
+    if ($process -and !$process.HasExited) {
+        Write-Host "✓ Proxy started (PID: $($process.Id))" -ForegroundColor Green
+        Write-Host "  Port: $port" -ForegroundColor Gray
+        Write-Host "  Log: $logFile" -ForegroundColor Gray
+        Write-Host ""
+        Write-Host "Use 'gnc stop-proxy' to stop the proxy" -ForegroundColor Yellow
+        exit 0
+    } else {
+        Write-Host "✗ Failed to start proxy" -ForegroundColor Red
+        exit 1
+    }
+}
+
+if ($ConfigName -eq "stop-proxy") {
+    Write-Host "Stopping GNC Token Tracking Proxy..." -ForegroundColor Cyan
+
+    $found = $false
+    $port = 8080
+
+    # 查找代理进程
+    $proxyProcesses = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -like '*proxy-server.ps1*' }
+
+    foreach ($proc in $proxyProcesses) {
+        Write-Host "Found proxy (PID: $($proc.ProcessId))" -ForegroundColor Cyan
+        try {
+            Stop-Process -Id $proc.ProcessId -Force -ErrorAction Stop
+            Write-Host "✓ Stopped" -ForegroundColor Green
+            $found = $true
+        } catch {
+            Write-Host "✗ Failed: $_" -ForegroundColor Red
+        }
+    }
+
+    if (-not $found) {
+        Write-Host "No proxy found running" -ForegroundColor Yellow
+    }
+
+    exit 0
+}
+
 $configFile = "$GNC_CONFIGS_DIR\$ConfigName.json"
 
 if (!(Test-Path $configFile)) {
@@ -283,4 +375,91 @@ if (!(Test-Path $configFile)) {
     exit 1
 }
 
-& claude --settings $configFile @ExtraArgs
+# =============================================================================
+# Token Tracking Configuration
+# =============================================================================
+
+$proxyPort = 9001
+$script:ProxyProcess = $null
+$script:OriginalBaseUrl = $null
+
+# 检查代理脚本是否存在
+$proxyScript = "$env:USERPROFILE\.gnc\scripts\proxy-server.ps1"
+
+# 检查端口是否已被占用（常驻代理）
+$portInUse = $false
+try {
+    $tcpConnection = New-Object System.Net.Sockets.TcpClient
+    $tcpConnection.Connect("localhost", $proxyPort)
+    $portInUse = $tcpConnection.Connected
+    $tcpConnection.Close()
+} catch {
+    $portInUse = $false
+}
+
+# 读取原始配置
+$configContent = Get-Content $configFile -Raw | ConvertFrom-Json
+
+# 如果有 BASE_URL 且代理可用，则使用代理
+if ($configContent.env.ANTHROPIC_BASE_URL) {
+    $script:OriginalBaseUrl = $configContent.env.ANTHROPIC_BASE_URL
+
+    if ($portInUse) {
+        # 使用现有常驻代理
+        Write-Host "🔗 Using shared proxy" -ForegroundColor Cyan
+
+        # 修改配置指向代理
+        $originalUrl = $script:OriginalBaseUrl
+        if (-not $originalUrl.EndsWith('/')) {
+            $originalUrl += '/'
+        }
+        $configContent.env.ANTHROPIC_BASE_URL = "http://localhost:$proxyPort/$originalUrl"
+
+        # 添加自定义头传递上下文信息
+        $currentWorkspace = Get-Location
+
+        # 设置环境变量
+        $env:GNC_CONFIG_NAME = $ConfigName
+        $env:GNC_WORKSPACE_ID = $currentWorkspace.Path
+
+        # 修改配置指向代理，在 URL 中传递完整上下文
+        $originalUrl = $script:OriginalBaseUrl
+        if (-not $originalUrl.EndsWith('/')) {
+            $originalUrl += '/'
+        }
+
+        # URL 格式: http://localhost:9001/CONFIG_NAME/workspace_encoded/base64/https://API_URL
+        # 使用 base64 编码 workspace 路径以避免特殊字符问题
+        $workspaceBytes = [System.Text.Encoding]::UTF8.GetBytes($currentWorkspace.Path)
+        $workspaceEncoded = [System.Convert]::ToBase64String($workspaceBytes)
+        $proxyUrl = "http://localhost:$proxyPort/$ConfigName/$workspaceEncoded/base64/" + $originalUrl
+        $configContent.env.ANTHROPIC_BASE_URL = $proxyUrl
+
+        # 写入临时配置文件
+        $tempConfigFile = $configFile -replace '\.json$', '_proxy.json'
+        $configContent | ConvertTo-Json -Depth 10 | Set-Content -Path $tempConfigFile -Force
+        $configFile = $tempConfigFile
+
+        # 写入临时配置文件
+        $tempConfigFile = $configFile -replace '\.json$', '_proxy.json'
+        $configContent | ConvertTo-Json -Depth 10 | Set-Content -Path $tempConfigFile -Force
+        $configFile = $tempConfigFile
+    } else {
+        Write-Host "💡 Tip: Run 'gnc start-proxy' to enable token tracking" -ForegroundColor Yellow
+    }
+}
+
+# 设置环境变量
+$env:GNC_CONFIG_NAME = $ConfigName
+$env:GNC_WORKSPACE_ID = (Get-Location).Path
+
+# 执行 claude 命令
+try {
+    & claude --settings $configFile @ExtraArgs
+} finally {
+    # 删除临时配置文件
+    $tempConfigFile = "$GNC_CONFIGS_DIR${ConfigName}_proxy.json"
+    if (Test-Path $tempConfigFile) {
+        Remove-Item $tempConfigFile -Force -ErrorAction SilentlyContinue
+    }
+}
