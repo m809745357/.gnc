@@ -277,9 +277,9 @@ export class PlatformInterface {
 
   /**
    * 检查协议是否已注册
-   * @returns {Promise<boolean>} 是否已注册
+   * @returns {boolean} 是否已注册
    */
-  async isProtocolRegistered() {
+  isProtocolRegistered() {
     throw new Error('Must implement isProtocolRegistered');
   }
 
@@ -447,9 +447,9 @@ export class BasePlatform extends PlatformInterface {
 
   /**
    * 检查协议是否已注册
-   * @returns {Promise<boolean>}
+   * @returns {boolean}
    */
-  async isProtocolRegistered() {
+  isProtocolRegistered() {
     // 默认实现：子类可以覆盖
     return false;
   }
@@ -493,7 +493,7 @@ git commit -m "feat: add base platform implementation"
 // cli/src/platform/windows.mjs
 
 import { BasePlatform } from './base.mjs';
-import { resolve, win32 } from 'path';
+import path from 'path';
 
 export class WindowsPlatform extends BasePlatform {
 
@@ -503,12 +503,12 @@ export class WindowsPlatform extends BasePlatform {
 
   getConfigDir() {
     // Windows: C:\Users\<user>\.gnc
-    return resolve(process.env.USERPROFILE || this.getHomeDir(), '.gnc');
+    return path.resolve(process.env.USERPROFILE || this.getHomeDir(), '.gnc');
   }
 
-  normalizePath(path) {
+  normalizePath(pathStr) {
     // 使用 path.win32.normalize 进行安全的路径规范化
-    return win32.normalize(path);
+    return path.win32.normalize(pathStr);
   }
 
   getDefaultShell() {
@@ -522,7 +522,7 @@ export class WindowsPlatform extends BasePlatform {
     return features.includes(feature);
   }
 
-  async isProtocolRegistered() {
+  isProtocolRegistered() {
     // TODO: 实现注册表检查
     return false;
   }
@@ -556,7 +556,7 @@ git commit -m "feat: add Windows platform implementation"
 // cli/src/platform/linux.mjs
 
 import { BasePlatform } from './base.mjs';
-import { resolve } from 'path';
+import path from 'path';
 
 export class LinuxPlatform extends BasePlatform {
 
@@ -566,12 +566,12 @@ export class LinuxPlatform extends BasePlatform {
 
   getConfigDir() {
     // Linux: ~/.gnc
-    return resolve(this.getHomeDir(), '.gnc');
+    return path.resolve(this.getHomeDir(), '.gnc');
   }
 
-  normalizePath(path) {
-    // Linux 使用正斜杠
-    return path.replace(/\\/g, '/');
+  normalizePath(pathStr) {
+    // Linux 使用正斜杠，使用 normalize 规范化
+    return path.normalize(pathStr);
   }
 
   getDefaultShell() {
@@ -587,7 +587,7 @@ export class LinuxPlatform extends BasePlatform {
     return features.includes(feature);
   }
 
-  async isProtocolRegistered() {
+  isProtocolRegistered() {
     // TODO: 实现 .desktop 文件检查
     return false;
   }
@@ -621,7 +621,7 @@ git commit -m "feat: add Linux platform implementation"
 // cli/src/platform/macos.mjs
 
 import { BasePlatform } from './base.mjs';
-import { resolve } from 'path';
+import path from 'path';
 
 export class MacOSPlatform extends BasePlatform {
 
@@ -631,12 +631,12 @@ export class MacOSPlatform extends BasePlatform {
 
   getConfigDir() {
     // macOS: ~/.gnc
-    return resolve(this.getHomeDir(), '.gnc');
+    return path.resolve(this.getHomeDir(), '.gnc');
   }
 
-  normalizePath(path) {
-    // macOS 使用正斜杠
-    return path.replace(/\\/g, '/');
+  normalizePath(pathStr) {
+    // macOS 使用正斜杠，使用 normalize 规范化
+    return path.normalize(pathStr);
   }
 
   getDefaultShell() {
@@ -650,7 +650,7 @@ export class MacOSPlatform extends BasePlatform {
     return features.includes(feature);
   }
 
-  async isProtocolRegistered() {
+  isProtocolRegistered() {
     // TODO: 实现 .app bundle 检查
     return false;
   }
@@ -1180,7 +1180,7 @@ export class WebCommands {
     }
 
     // 检查协议是否已注册
-    const protocolRegistered = await platform.isProtocolRegistered();
+    const protocolRegistered = platform.isProtocolRegistered();
     if (!protocolRegistered) {
       console.log(chalk.yellow('\n[提示] 首次使用"在终端中打开"功能需要注册协议'));
       console.log(chalk.yellow('   请运行: gnc register\n'));
