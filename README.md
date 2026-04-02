@@ -15,13 +15,15 @@
 
 ```
 ~/.gnc/
+├── cli/                  # 🆕 Node.js CLI 工具（跨平台）
+│   ├── src/             # 源代码
+│   │   ├── index.mjs    # CLI 入口
+│   │   ├── commands/    # 命令实现
+│   │   ├── platform/    # 平台抽象层
+│   │   ├── services/    # 业务服务
+│   │   └── utils/       # 工具函数
+│   └── dist/            # 构建输出
 ├── configs/              # 配置文件目录
-│   ├── notifications.json  # 通知系统配置
-│   ├── glm.json         # GLM 模型配置
-│   ├── glm-pro.json     # GLM-Pro 模型配置
-│   ├── default.json     # 默认 Claude Sonnet 配置
-│   └── ...              # 其他配置
-├── scripts/              # PowerShell 脚本
 │   ├── notify-hook.ps1       # Claude Code Hook Handler (含 Token 统计)
 │   ├── system-toast.ps1      # 系统通知脚本
 │   ├── desktop-toast.ps1     # 桌面弹窗脚本
@@ -81,7 +83,37 @@
 
 ### 1. 安装
 
-#### Windows (PowerShell)
+#### 选项 A: Node.js CLI（跨平台，推荐）🆕
+
+```bash
+cd ~/.gnc
+pnpm install
+cd cli
+pnpm build
+
+# 使用（开发模式）
+node cli/src/index.mjs list
+
+# 使用（构建模式）
+node cli/dist/gnc.js list
+```
+
+**优点**：
+- 完全跨平台（Windows/Linux/macOS）
+- 平台抽象层架构
+- 可直接集成到现有 Node.js 项目
+
+#### 选项 B: PowerShell 脚本（Windows）
+
+```powershell
+# 添加到 PowerShell 配置文件（如果还没配置）
+Add-Content -Path $PROFILE -Value 'function gnc { & "$env:USERPROFILE\.gnc\gnc.ps1" @args }'
+
+# 重新加载配置
+. $PROFILE
+```
+
+#### Windows (Git Bash / MSYS)
 
 ```powershell
 # 添加到 PowerShell 配置文件（如果还没配置）
