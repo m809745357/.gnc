@@ -53,7 +53,14 @@
                 to="/stats"
                 class="nav-link"
               >
-                <span class="relative z-10">STATS</span>
+                <span class="relative z-10">TOKEN</span>
+                <div class="nav-link-indicator"></div>
+              </RouterLink>
+              <RouterLink
+                to="/dialogue"
+                class="nav-link"
+              >
+                <span class="relative z-10">DIALOGUE</span>
                 <div class="nav-link-indicator"></div>
               </RouterLink>
               <RouterLink

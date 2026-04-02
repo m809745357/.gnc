@@ -7,6 +7,7 @@ import NotificationSettings from './views/NotificationSettings.vue';
 import TokenStats from './components/TokenStats.vue';
 import SystemDashboard from './components/SystemDashboard.vue';
 import BudgetManager from './components/BudgetManager.vue';
+import DialogueStats from './pages/DialogueStats.vue';
 
 const routes = [
   { path: '/', redirect: '/config' },
@@ -17,7 +18,8 @@ const routes = [
   { path: '/notifications', name: 'notification-settings', component: NotificationSettings },
   { path: '/stats', name: 'token-stats', component: TokenStats },
   { path: '/dashboard', name: 'system-dashboard', component: SystemDashboard },
-  { path: '/budgets', name: 'budget-manager', component: BudgetManager }
+  { path: '/budgets', name: 'budget-manager', component: BudgetManager },
+  { path: '/dialogue', name: 'dialogue-stats', component: DialogueStats }
 ];
 
 const router = createRouter({
