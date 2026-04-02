@@ -16,17 +16,18 @@ if (process.env.NODE_ENV === 'development') {
   app.use(cors({ origin: 'http://localhost:5173' }));
 }
 
-// 静态文件托管（构建后的前端）
-const clientDistPath = path.join(__dirname, '../../client/dist');
-app.use(express.static(clientDistPath));
-
-// API 路由
+// API 路由（必须在静态文件之前）
 app.use('/api', require('./routes/config'));
 app.use('/api', require('./routes/workspace'));
 app.use('/api', require('./routes/notification'));
 app.use('/api', require('./routes/stats'));
 app.use('/api', require('./routes/budget'));
 app.use('/api', require('./routes/proxy'));
+app.use('/api/dialogue', require('./routes/dialogueStats'));
+
+// 静态文件托管（构建后的前端）
+const clientDistPath = path.join(__dirname, '../../client/dist');
+app.use(express.static(clientDistPath));
 
 // SPA 路由支持
 app.get('*', (req, res) => {
