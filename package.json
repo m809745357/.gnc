@@ -1,0 +1,10 @@
+{
+  "name": "gnc-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "install:all": "pnpm install",
+    "install:cli": "cd cli && pnpm install",
+    "install:web": "cd web && pnpm install"
+  }
+}
