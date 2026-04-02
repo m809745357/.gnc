@@ -1,8 +1,8 @@
 # GNC 代理服务器设计文档
 
-> **版本:** 1.1
+> **版本:** 1.2
 > **日期:** 2026-04-02
-> **状态:** 设计阶段（已修订）
+> **状态:** 设计阶段（最终修订）
 
 ---
 
@@ -489,6 +489,250 @@ export class TokenExtractor {
 }
 ```
 
+### 5.6 ProxyRetry (重试服务 + 指数退避)
+
+**文件:** `cli/src/services/proxy-retry.mjs`
+
+```javascript
+export class ProxyRetry {
+  constructor(options) {
+    this.maxRetries = options.maxRetries;
+    this.baseBackoffMs = options.backoffMs;
+    this.maxBackoffMs = options.maxBackoffMs;
+    this.retryableStatuses = new Set(options.retryableStatuses);
+    this.retryCount = new Map(); // 跟踪每个请求的重试次数
+  }
+
+  // 计算退避时间（指数退避 + 抖动）
+  calculateBackoff(retryCount) {
+    // 指数退避: base * 2^retryCount
+    const exponentialBackoff = this.baseBackoffMs * Math.pow(2, retryCount);
+    
+    // 添加抖动: ±30% 随机抖动，避免重试风暴
+    const jitterRange = exponentialBackoff * 0.3;
+    const jitter = (Math.random() * 2 - 1) * jitterRange;
+    
+    // 限制最大退避时间
+    return Math.min(exponentialBackoff + jitter, this.maxBackoffMs);
+  }
+
+  // 判断是否应该重试
+  shouldRetry(error, statusCode, retryCount) {
+    // 超过最大重试次数
+    if (retryCount >= this.maxRetries) {
+      return false;
+    }
+
+    // 检查状态码
+    if (statusCode && this.retryableStatuses.has(statusCode)) {
+      return true;
+    }
+
+    // 检查网络错误
+    if (error) {
+      const retryableErrors = [
+        'ECONNRESET',
+        'ECONNREFUSED',
+        'ETIMEDOUT',
+        'ENOTFOUND',
+        'EAI_AGAIN'
+      ];
+      return retryableErrors.includes(error.code);
+    }
+
+    return false;
+  }
+
+  // 带重试的请求执行
+  async execute(requestFn, requestId) {
+    let retryCount = 0;
+    let lastError;
+
+    while (retryCount <= this.maxRetries) {
+      try {
+        const response = await requestFn();
+        
+        // 成功：记录重试统计
+        if (retryCount > 0) {
+          this.metrics.recordRetrySuccess(retryCount);
+        }
+        
+        return response;
+      } catch (error) {
+        lastError = error;
+        
+        // 检查是否应该重试
+        if (!this.shouldRetry(error, error.statusCode, retryCount)) {
+          throw error;
+        }
+
+        // 计算退避时间
+        const backoffMs = this.calculateBackoff(retryCount);
+        
+        // 记录重试
+        this.metrics.recordRetryAttempt();
+        console.log(`[Retry] Request ${requestId} failed, retrying in ${backoffMs}ms (attempt ${retryCount + 1}/${this.maxRetries})`);
+
+        // 等待后重试
+        await this.sleep(backoffMs);
+        retryCount++;
+      }
+    }
+
+    // 所有重试都失败
+    throw lastError;
+  }
+
+  sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+}
+```
+
+### 5.7 ProxyMock (Mock 模式)
+
+**文件:** `cli/src/services/proxy-mock.mjs`
+
+```javascript
+export class ProxyMock {
+  constructor(options) {
+    this.enabled = options.enabled;
+    this.latencyMs = options.latencyMs;
+    
+    // Mock 数据模板
+    this.mockResponses = {
+      // Anthropic Claude API
+      anthropic: {
+        '/v1/messages': (req) => ({
+          id: `msg_mock_${Date.now()}`,
+          type: 'message',
+          role: 'assistant',
+          content: [
+            {
+              type: 'text',
+              text: 'This is a mock response from GNC Proxy Server. Mock mode is enabled.'
+            }
+          ],
+          model: req.model || 'claude-3-mock',
+          stop_reason: 'end_turn',
+          usage: {
+            input_tokens: 10,
+            output_tokens: 25
+          }
+        }),
+        '/v1/messages/batches': (req) => ({
+          results: Array(req.requests?.length || 1).fill({
+            custom_id: `batch_mock_${Date.now()}`,
+            result: {
+              type: 'success',
+              message: {
+                id: `msg_mock_${Date.now()}`,
+                type: 'message',
+                role: 'assistant',
+                content: [{ type: 'text', text: 'Mock batch response' }],
+                model: 'claude-3-mock',
+                stop_reason: 'end_turn',
+                usage: { input_tokens: 10, output_tokens: 20 }
+              }
+            }
+          })
+        })
+      },
+      
+      // OpenAI API
+      openai: {
+        '/v1/chat/completions': (req) => ({
+          id: `chatcmpl-mock-${Date.now()}`,
+          object: 'chat.completion',
+          created: Math.floor(Date.now() / 1000),
+          model: req.model || 'gpt-3.5-turbo-mock',
+          choices: [{
+            index: 0,
+            message: {
+              role: 'assistant',
+              content: 'This is a mock response from GNC Proxy Server.'
+            },
+            finish_reason: 'stop'
+          }],
+          usage: {
+            prompt_tokens: 10,
+            completion_tokens: 20,
+            total_tokens: 30
+          }
+        })
+      }
+    };
+  }
+
+  // 生成 Mock 响应
+  async generateResponse(req, apiUrl) {
+    if (!this.enabled) {
+      return null;
+    }
+
+    // 模拟延迟
+    await this.sleep(this.latencyMs);
+
+    // 根据 URL 匹配 Mock 响应
+    const path = new URL(apiUrl).pathname;
+    
+    // Anthropic API
+    if (path.includes('/v1/messages')) {
+      return this.mockResponses.anthropic['/v1/messages'](req.body);
+    }
+    
+    // OpenAI API
+    if (path.includes('/v1/chat/completions')) {
+      return this.mockResponses.openai['/v1/chat/completions'](req.body);
+    }
+
+    // 默认 Mock 响应
+    return {
+      id: `mock_${Date.now()}`,
+      object: 'mock.response',
+      created: Math.floor(Date.now() / 1000),
+      model: 'mock-model',
+      choices: [{
+        index: 0,
+        message: { role: 'assistant', content: 'Mock response' },
+        finish_reason: 'stop'
+      }],
+      usage: { prompt_tokens: 5, completion_tokens: 10, total_tokens: 15 }
+    };
+  }
+
+  // 生成错误响应（用于测试错误处理）
+  async generateErrorResponse(errorType) {
+    const errors = {
+      'rate_limit': {
+        error: {
+          type: 'rate_limit_error',
+          message: 'Rate limit exceeded (mock)'
+        }
+      },
+      'invalid_request': {
+        error: {
+          type: 'invalid_request_error',
+          message: 'Invalid request (mock)'
+        }
+      },
+      'server_error': {
+        error: {
+          type: 'internal_server_error',
+          message: 'Internal server error (mock)'
+        }
+      }
+    };
+
+    return errors[errorType] || errors['server_error'];
+  }
+
+  sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+}
+```
+
 ---
 
 ## 6. CLI 命令设计
@@ -630,17 +874,72 @@ CREATE TABLE IF NOT EXISTS proxy_logs (
 
 CREATE INDEX idx_proxy_logs_timestamp ON proxy_logs(timestamp);
 CREATE INDEX idx_proxy_logs_session ON proxy_logs(session_id);
-```
-  error TEXT,
-  request_size INTEGER,
-  response_size INTEGER
-);
-
-CREATE INDEX idx_proxy_logs_timestamp ON proxy_logs(timestamp);
-CREATE INDEX idx_proxy_logs_session ON proxy_logs(session_id);
+CREATE INDEX idx_proxy_logs_status_code ON proxy_logs(status_code);
+CREATE INDEX idx_proxy_logs_cached ON proxy_logs(cached);
+CREATE INDEX idx_proxy_logs_error ON proxy_logs(error) WHERE error IS NOT NULL;
 ```
 
-### 7.2 数据库管理
+### 7.2 数据库恢复机制
+
+**WAL 检查点:**
+
+```javascript
+// db/proxy-db.mjs
+export class ProxyDB {
+  constructor(dbPath) {
+    this.db = new Database(dbPath);
+    this.configurePerformance();
+    this.setupRecovery();
+  }
+
+  // 配置性能优化
+  configurePerformance() {
+    this.db.pragma('journal_mode = WAL');
+    this.db.pragma('synchronous = NORMAL');
+    this.db.pragma('cache_size = -64000');
+    this.db.pragma('temp_store = MEMORY');
+    this.db.pragma('mmap_size = 30000000000');
+    this.db.pragma('page_size = 4096');
+  }
+
+  // 设置恢复机制
+  setupRecovery() {
+    // 启动时执行 WAL 检查点
+    try {
+      this.db.pragma('wal_checkpoint(TRUNCATE)');
+    } catch (error) {
+      console.warn('[DB] WAL checkpoint failed, attempting recovery:', error.message);
+      
+      // 如果 WAL 文件损坏，尝试恢复
+      try {
+        this.db.exec('VACUUM'); // 重建数据库
+        console.log('[DB] Database recovered successfully');
+      } catch (recoveryError) {
+        console.error('[DB] Database recovery failed:', recoveryError.message);
+        throw new Error('Failed to recover database');
+      }
+    }
+
+    // 定期执行检查点（在运行时）
+    this.startCheckpointInterval();
+  }
+
+  // 定期检查点
+  startCheckpointInterval() {
+    const CHECKPOINT_INTERVAL = 5 * 60 * 1000; // 5分钟
+
+    setInterval(() => {
+      try {
+        this.db.pragma('wal_checkpoint(PASSIVE)');
+      } catch (error) {
+        console.warn('[DB] Periodic checkpoint failed:', error.message);
+      }
+    }, CHECKPOINT_INTERVAL);
+  }
+}
+```
+
+### 7.3 数据库管理
 
 ```javascript
 // db/proxy-db.mjs
