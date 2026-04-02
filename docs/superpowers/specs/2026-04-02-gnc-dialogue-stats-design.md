@@ -11,7 +11,7 @@
 ├── hooks/
 │   └── dialogue-tracker-hook.ps1    # 新增：捕获用户输入
 ├── data/
-│   └── dialogue-stats.db           # 新增：SQLite 数据库
+│   └── stats.db                    # 现有：复用此数据库，添加对话统计表
 ├── web/
 │   ├── server/
 │   │   └── src/
@@ -86,11 +86,17 @@
 
 ## 数据库设计
 
+### 数据库文件
+
+复用现有的 `stats.db` 文件，在其中添加对话统计相关表。
+
 ### SQLite 表结构
+
+在 `web/server/src/db/sqlite.js` 的 `initDB()` 函数中添加以下表：
 
 ```sql
 -- 对话记录表
-CREATE TABLE dialogues (
+CREATE TABLE IF NOT EXISTS dialogues (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   content TEXT NOT NULL,
   timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -101,7 +107,7 @@ CREATE TABLE dialogues (
 );
 
 -- 词语频率表
-CREATE TABLE word_frequency (
+CREATE TABLE IF NOT EXISTS word_frequency (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   word TEXT NOT NULL UNIQUE,
   frequency INTEGER DEFAULT 1,
@@ -109,7 +115,7 @@ CREATE TABLE word_frequency (
 );
 
 -- 关键词表
-CREATE TABLE keywords (
+CREATE TABLE IF NOT EXISTS keywords (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   keyword TEXT NOT NULL,
   weight REAL,
@@ -119,7 +125,7 @@ CREATE TABLE keywords (
 );
 
 -- 指令统计表
-CREATE TABLE commands (
+CREATE TABLE IF NOT EXISTS commands (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   command TEXT NOT NULL,
   args TEXT,
@@ -166,6 +172,26 @@ CREATE TABLE commands (
   ]
 }
 ```
+
+### 错误响应格式
+
+所有错误响应统一格式：
+
+```json
+{
+  "error": "错误描述信息",
+  "code": "ERROR_CODE"
+}
+```
+
+### HTTP 状态码规范
+
+| 状态码 | 说明 | 使用场景 |
+|--------|------|----------|
+| `200` | 成功 | GET/POST/DELETE 成功 |
+| `400` | 请求错误 | 参数缺失、格式错误 |
+| `500` | 服务器错误 | 数据库错误、分析失败 |
+| `503` | 服务不可用 | 文本分析服务未启动 |
 
 ## 文本分析服务
 
@@ -319,8 +345,9 @@ const routes = [
 **原则：** Hook 失败不能影响 Claude Code 正常运行
 
 - 使用 `ErrorAction SilentlyContinue` 静默失败
-- 失败时记录日志到 `~/.gnc/logs/dialogue-hook.log`
+- 失败时记录日志到 `~/.gnc/logs/dialogue-stats-errors.log`
 - 设置 1 秒超时，避免阻塞
+- API 服务器未启动时，静默失败（不阻塞用户操作）
 
 ### 数据库事务
 
@@ -364,7 +391,13 @@ class DialogueDB {
 
 ## 部署步骤
 
-1. **安装依赖**
+1. **安装编译工具（Windows）**
+   ```bash
+   # nodejieba 是原生模块，需要编译环境
+   npm install --global windows-build-tools
+   ```
+
+2. **安装依赖**
    ```bash
    cd ~/.gnc/web/server
    npm install nodejieba  # sql.js 已在现有项目中
@@ -372,16 +405,20 @@ class DialogueDB {
    npm install echarts wordcloud2.js
    ```
 
-2. **创建 Hook 文件**
+3. **初始化数据库表**
+   - 首次启动时会自动在 `stats.db` 中创建对话统计表
+   - 或手动运行初始化脚本
+
+4. **创建 Hook 文件**
    ```bash
    mkdir -p ~/.gnc/hooks
    # 复制 dialogue-tracker-hook.ps1
    ```
 
-3. **配置 Claude Code Hook**
+5. **配置 Claude Code Hook**
    - 编辑 `~/.claude/settings.json` 添加 preUserPromptHook
 
-4. **启动服务**
+6. **启动服务**
    ```bash
    cd ~/.gnc/web
    npm start
@@ -408,14 +445,21 @@ describe('DialogueDB', () => {
 ### API 测试
 
 ```javascript
-// web/server/tests/stats.test.js
-describe('Stats API', () => {
-  test('POST /api/stats/track should record dialogue', async () => {
+// web/server/tests/dialogue-stats.test.js
+describe('Dialogue Stats API', () => {
+  test('POST /api/dialogue-stats/track should record dialogue', async () => {
     const res = await request(app)
-      .post('/api/stats/track')
+      .post('/api/dialogue-stats/track')
       .send({ content: '查看配置文件', timestamp: Date.now() });
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
+  });
+
+  test('GET /api/dialogue-stats/words should return word frequency', async () => {
+    const res = await request(app)
+      .get('/api/dialogue-stats/words');
+    expect(res.status).toBe(200);
+    expect(res.body.words).toBeInstanceOf(Array);
   });
 });
 ```
