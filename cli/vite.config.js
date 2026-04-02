@@ -21,6 +21,8 @@ export default defineConfig({
         'protocol-registry',
         'node-notifier',
         'play-sound',
+        'better-sqlite3',
+        'zod',
         'fs',
         'fs/promises',
         'path',
@@ -30,7 +32,10 @@ export default defineConfig({
         'events',
         'util',
         'net',
-        'crypto'
+        'crypto',
+        'http',
+        'https',
+        'worker_threads'
       ],
       output: {
         // 确保 shebang 在第一行

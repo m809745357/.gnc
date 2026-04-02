@@ -83,59 +83,33 @@ program
 // ============ 代理命令 ============
 
 program
-  .command('proxy start')
-  .description('启动代理服务器')
-  .option('-c, --config <name>', '配置名称')
-  .option('-p, --port <number>', '端口号')
-  .action((options) => proxyCommands.start(options));
+  .command('proxy')
+  .description('代理服务器相关命令')
+  .action(() => {
+    // 显示帮助
+    program.help({ error: false });
+  });
 
-program
-  .command('proxy stop')
-  .description('停止代理服务器')
-  .option('-c, --config <name>', '配置名称')
-  .action((options) => proxyCommands.stop(options));
+const proxySubCommands = [
+  { name: 'start', desc: '启动代理服务器', action: (opts) => proxyCommands.start(opts) },
+  { name: 'stop', desc: '停止代理服务器', action: (opts) => proxyCommands.stop(opts) },
+  { name: 'restart', desc: '重启代理服务器', action: (opts) => proxyCommands.restart(opts) },
+  { name: 'status', desc: '查看代理服务器状态', action: (opts) => proxyCommands.status(opts) },
+];
 
-program
-  .command('proxy restart')
-  .description('重启代理服务器')
-  .option('-c, --config <name>', '配置名称')
-  .action((options) => proxyCommands.restart(options));
+for (const cmd of proxySubCommands) {
+  program.command(`${cmd.name}`).description(cmd.desc).option('-c,--config<name>','配置名称').option('-p,--port<number>','端口号').action(cmd.action);
+}
 
-program
-  .command('proxy status')
-  .description('查看代理服务器状态')
-  .option('-c, --config <name>', '配置名称')
-  .action((options) => proxyCommands.status(options));
+// 缓存子命令
+program.command('cache-clear').description('清除代理缓存').option('-c,--config<name>','配置名称').action((opts)=>proxyCommands.cacheClear(opts));
+program.command('cache-stats').description('查看缓存统计').option('-c,--config<name>','配置名称').action((opts)=>proxyCommands.cacheStats(opts));
 
-program
-  .command('proxy cache clear')
-  .description('清除代理缓存')
-  .option('-c, --config <name>', '配置名称')
-  .action((options) => proxyCommands.cacheClear(options));
+// Mock 子命令
+program.command('mock-enable').description('启用 Mock 模式').option('-c,--config<name>','配置名称').action((opts)=>proxyCommands.mockEnable(opts));
+program.command('mock-disable').description('禁用 Mock 模式').option('-c,--config<name>','配置名称').action((opts)=>proxyCommands.mockDisable(opts));
 
-program
-  .command('proxy cache stats')
-  .description('查看缓存统计')
-  .option('-c, --config <name>', '配置名称')
-  .action((options) => proxyCommands.cacheStats(options));
-
-program
-  .command('proxy mock enable')
-  .description('启用 Mock 模式')
-  .option('-c, --config <name>', '配置名称')
-  .action((options) => proxyCommands.mockEnable(options));
-
-program
-  .command('proxy mock disable')
-  .description('禁用 Mock 模式')
-  .option('-c, --config <name>', '配置名称')
-  .action((options) => proxyCommands.mockDisable(options));
-
-program
-  .command('proxy logs')
-  .description('查看代理日志')
-  .option('-c, --config <name>', '配置名称')
-  .option('-l, --limit <number>', '显示条数', '100')
-  .action((options) => proxyCommands.logs(options));
+// 日志命令
+program.command('logs').description('查看代理日志').option('-c,--config<name>','配置名称').option('-l,--limit<number>','显示条数','100').action((opts)=>proxyCommands.logs(opts));
 
 program.parse();
