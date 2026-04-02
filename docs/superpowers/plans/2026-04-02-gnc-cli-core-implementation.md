@@ -159,8 +159,13 @@ git commit -m "feat: setup pnpm workspace structure"
 
 ```javascript
 // cli/vite.config.js
-import { resolve } from 'path';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
 import { defineConfig } from 'vite';
+
+// ES Modules 中获取 __dirname
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 export default defineConfig({
   build: {
@@ -502,8 +507,9 @@ export class WindowsPlatform extends BasePlatform {
   }
 
   normalizePath(path) {
-    // 转换为 Windows 反斜杠格式
-    return path.replace(/\//g, '\\');
+    // 使用 path.win32.normalize 进行安全的路径规范化
+    const { win32 } = await import('path');
+    return win32.normalize(path);
   }
 
   getDefaultShell() {
@@ -809,25 +815,15 @@ git commit -m "feat: add logger utility"
 // cli/src/utils/path.mjs
 
 import { join, resolve } from 'path';
-import { platform } from '../platform/index.mjs';
 
 /**
  * 解析配置文件路径
  * @param {string} name - 配置名称
+ * @param {string} configDir - 配置目录（从外部传入避免循环导入）
  * @returns {string} 配置文件绝对路径
  */
-export function resolveConfigPath(name) {
-  const configDir = join(platform.getConfigDir(), 'configs');
-  return join(configDir, `${name}.json`);
-}
-
-/**
- * 解析波浪号路径
- * @param {string} path - 可能包含 ~ 的路径
- * @returns {string} 解析后的绝对路径
- */
-export function resolveHomePath(path) {
-  return platform.resolveHomePath(path);
+export function resolveConfigPath(name, configDir) {
+  return join(configDir, 'configs', `${name}.json`);
 }
 
 /**
@@ -1083,15 +1079,36 @@ export class ConfigCommands {
     const tempConfigPath = await this.store.writeTempConfig(config);
 
     // 启动 Claude
-    const claude = spawn('claude', ['--settings', tempConfigPath, ...extraArgs], {
-      stdio: 'inherit'
-    });
+    let claude;
+    try {
+      claude = spawn('claude', ['--settings', tempConfigPath, ...extraArgs], {
+        stdio: 'inherit'
+      });
+    } catch (err) {
+      // 清理临时文件
+      unlink(tempConfigPath).catch(() => {});
+      
+      if (err.code === 'ENOENT') {
+        logger.error('未找到 claude 命令');
+        console.log(chalk.yellow('   请确保 Claude Code CLI 已安装'));
+        process.exit(1);
+      }
+      throw err;
+    }
 
     claude.on('exit', (code) => {
       // 清理临时文件
       unlink(tempConfigPath).catch(() => {});
       process.exit(code);
     });
+  }
+
+  /**
+   * 获取默认配置名称
+   * @returns {Promise<string>}
+   */
+  async getDefaultConfigName() {
+    return await this.store.getDefault();
   }
 }
 ```
@@ -1204,7 +1221,8 @@ export class WebCommands {
     const clientDir = join(platform.getConfigDir(), 'web/client');
 
     return new Promise((resolve) => {
-      const buildProcess = spawn('npm', ['run', 'build'], {
+      // 使用 pnpm 而非 npm，与项目一致
+      const buildProcess = spawn('pnpm', ['run', 'build'], {
         cwd: clientDir,
         stdio: 'inherit'
       });
@@ -1278,7 +1296,7 @@ program
   .argument('[config]', '配置名称，不指定则使用默认配置')
   .allowUnknownOption(true)
   .action(async (configName, options) => {
-    const name = configName || await configCommands.store.getDefault();
+    const name = configName || await configCommands.getDefaultConfigName();
     // 获取额外参数
     const extraArgs = process.argv.slice(3);
     await configCommands.launch(name, extraArgs);
@@ -1538,13 +1556,55 @@ git commit -m "docs: add CLI installation and usage instructions"
 
 ## 已知限制（后续计划实现）
 
-1. **协议注册** - 平台接口已定义但未实现（Windows 注册表、Linux .desktop、macOS .app bundle）
-2. **通知系统** - 平台接口已定义但未实现（跨平台系统通知）
+本计划专注于核心配置管理功能。以下功能将在第二个实施计划中完成：
+
+### 本计划未实现的功能
+
+1. **协议注册命令** - 虽然平台接口已定义，但 `protocol.mjs` 命令模块未包含在本计划中
+   - Windows 注册表操作
+   - Linux .desktop 文件和 MIME 类型
+   - macOS .app bundle 和 URL scheme
+
+2. **通知系统** - 平台接口已定义但未实现
+   - 跨平台系统通知（node-notifier）
+   - 通知命令和钩子
+
 3. **代理服务器** - 完整的 Token 跟踪代理服务器
-4. **声音播放** - 平台接口已定义但未实现（跨平台声音播放）
+   - HTTP 代理服务器
+   - 异步队列处理
+   - Token 提取和 API 记录
+
+4. **声音播放** - 平台接口已定义但未实现
+   - 跨平台声音播放（play-sound）
+
 5. **测试** - 单元测试和集成测试
-6. **错误处理** - 命令级别的统一错误处理层
+   - 平台层 mock 测试
+   - 服务层单元测试
+   - 命令集成测试
 
-这些功能将在第二个实施计划中完成。
+6. **进程管理工具** - 规范中提到的 `utils/process.mjs` 未包含（当前不需要）
 
-**注意**：当前计划专注于核心配置管理功能。平台接口方法已定义完整，但实现部分抛出 `Error('Must implement xxx')`，这是预期行为，将在第二个计划中补充实现。
+### 平台接口说明
+
+当前计划中，平台接口方法已定义完整，但未实现的方法会抛出 `Error('Must implement xxx')`，这是预期行为。各平台的 `supports()` 方法返回硬编码列表，表明"计划支持"，但实际功能将在第二个计划中实现。
+
+### .gitignore 更新
+
+在实施前，建议更新根目录的 `.gitignore`，添加：
+
+```
+# CLI 构建输出
+cli/dist/
+
+# pnpm
+.pnpm-store/
+```
+
+### 临时文件清理说明
+
+当前实现中，临时文件在进程 `exit` 事件中清理。如果进程被强制终止（SIGKILL），临时文件可能残留。这是可接受的权衡，因为：
+1. 临时文件位于系统临时目录
+2. 文件名包含进程 ID，便于识别和清理
+3. 操作系统会定期清理临时目录
+
+如需更可靠的清理，可在后续计划中使用 `atexit` 或类似机制。
