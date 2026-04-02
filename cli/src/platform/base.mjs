@@ -2,6 +2,7 @@
 
 import { PlatformInterface } from './interface.mjs';
 import { homedir } from 'os';
+import { execSync } from 'child_process';
 
 /**
  * 平台基础实现类
@@ -27,6 +28,22 @@ export class BasePlatform extends PlatformInterface {
       return this.getHomeDir() + path.slice(1);
     }
     return path;
+  }
+
+  /**
+   * 获取 Node.js 可执行文件路径
+   * @returns {string} Node.js 路径
+   */
+  getNodePath() {
+    try {
+      if (process.platform === 'win32') {
+        return execSync('where node', { encoding: 'utf-8' }).trim();
+      } else {
+        return execSync('which node', { encoding: 'utf-8' }).trim();
+      }
+    } catch {
+      return 'node'; // fallback
+    }
   }
 
   /**
