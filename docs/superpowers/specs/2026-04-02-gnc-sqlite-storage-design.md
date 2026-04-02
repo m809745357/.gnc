@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS default_config (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   config_name TEXT NOT NULL UNIQUE,
   updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
-  FOREIGN KEY (config_name) REFERENCES configs(name) ON DELETE CASCADE
+  FOREIGN KEY (config_name) REFERENCES configs(name) ON DELETE SET NULL
 );
 
 -- 确保只有一行记录
@@ -168,9 +168,13 @@ export const BASE_CONFIG_TEMPLATE = {
 ```javascript
 // cli/src/services/gnc-db.mjs
 import Database from 'better-sqlite3';
-import { join } from 'path';
+import { join, dirname } from 'path';
+import { fileURLToPath } from 'url';
 import { existsSync, mkdirSync, readFileSync } from 'fs';
 import { platform } from '../platform/index.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 export class GNCDB {
   constructor() {
@@ -500,6 +504,8 @@ export class ConfigBuilder {
 
 ```javascript
 // cli/src/services/config-store.mjs (更新后)
+import { writeFile } from 'fs/promises';
+import { join } from 'path';
 import { ConfigDB } from './config-db.mjs';
 import { ConfigBuilder } from './config-builder.mjs';
 
@@ -532,7 +538,12 @@ export class ConfigStore {
 
   async getDefault() {
     const config = this.configDB.getDefault();
-    return config ? config.name : 'glm';
+    if (config) {
+      return config.name;
+    }
+    // 如果没有设置默认配置，返回第一个可用配置
+    const all = this.configDB.getAll();
+    return all.length > 0 ? all[0].name : null;
   }
 
   async setDefault(name) {
@@ -565,6 +576,40 @@ import { join } from 'path';
 import { GNCDB } from '../services/gnc-db.mjs';
 import { ConfigDB } from '../services/config-db.mjs';
 import { platform } from '../platform/index.mjs';
+
+// 辅助函数：从配置提取提供商ID
+function extractProviderId(json) {
+  const baseUrl = json.env?.ANTHROPIC_BASE_URL || '';
+  if (baseUrl.includes('bigmodel.cn')) return 'glm';
+  if (baseUrl.includes('openai.com')) return 'openai';
+  if (baseUrl.includes('aliyuncs.com')) return 'bailian';
+  if (baseUrl.includes('stepfun.com')) return 'stepfun';
+  return 'custom';
+}
+
+// 辅助函数：生成显示名称
+function generateDisplayName(json) {
+  const model = json.model || json.env?.ANTHROPIC_MODEL || '';
+  const provider = extractProviderId(json);
+  const names = {
+    'glm': '智谱 GLM',
+    'openai': 'OpenAI',
+    'bailian': '阿里百炼',
+    'stepfun': 'StepFun'
+  };
+  return `${names[provider] || 'Custom'} ${model}`.trim();
+}
+
+// 辅助函数：提取官网
+function extractWebsite(json) {
+  const baseUrl = json.env?.ANTHROPIC_BASE_URL || '';
+  try {
+    const url = new URL(baseUrl);
+    return `${url.protocol}//${url.host}`;
+  } catch {
+    return null;
+  }
+}
 
 async function migrateConfigs() {
   const gncDB = new GNCDB();
@@ -683,6 +728,41 @@ describe('ConfigBuilder', () => {
 
     const config = ConfigBuilder.buildConfig(dbConfig);
     assert.ok(config.hooks.Notification[0].hooks[0].command.includes('powershell'));
+  });
+});
+```
+
+### WorkspaceDB 测试
+
+```javascript
+// cli/src/tests/workspace-db.test.mjs
+describe('WorkspaceDB', () => {
+  it('应该创建新工作区', () => {
+    const workspace = {
+      name: 'test-workspace',
+      path: 'D:/test',
+      shell: 'powershell'
+    };
+
+    const result = workspaceDB.create(workspace);
+    assert.ok(result.changes > 0);
+  });
+
+  it('应该根据路径获取工作区', () => {
+    const workspace = workspaceDB.getByPath('D:/test');
+    assert.ok(workspace);
+    assert.equal(workspace.name, 'test-workspace');
+  });
+
+  it('应该设置工作区激活状态', () => {
+    workspaceDB.setActive('test-id', true);
+    const active = workspaceDB.getActive();
+    assert.ok(Array.isArray(active));
+  });
+
+  it('应该删除工作区', () => {
+    const result = workspaceDB.delete('test-id');
+    assert.ok(result.changes > 0);
   });
 });
 ```
