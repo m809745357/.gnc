@@ -250,6 +250,76 @@ git commit -m "feat: create CLI package base structure with vite config"
  */
 export class PlatformInterface {
 
+  // ============ 协议注册 ============
+
+  /**
+   * 注册 gnc:// 协议
+   * @param {Object} options - 注册选项
+   * @param {string} options.handlerPath - 处理器脚本路径
+   * @returns {Promise<boolean>} 是否成功
+   */
+  async registerProtocol({ handlerPath }) {
+    throw new Error('Must implement registerProtocol');
+  }
+
+  /**
+   * 注销 gnc:// 协议
+   * @returns {Promise<boolean>} 是否成功
+   */
+  async unregisterProtocol() {
+    throw new Error('Must implement unregisterProtocol');
+  }
+
+  /**
+   * 检查协议是否已注册
+   * @returns {Promise<boolean>} 是否已注册
+   */
+  async isProtocolRegistered() {
+    throw new Error('Must implement isProtocolRegistered');
+  }
+
+  // ============ 系统通知 ============
+
+  /**
+   * 显示系统通知
+   * @param {Object} options - 通知选项
+   * @param {string} options.title - 标题
+   * @param {string} options.message - 消息内容
+   * @param {string} options.type - 类型: info|warning|error
+   * @param {boolean} options.sound - 是否播放声音
+   * @returns {Promise<boolean>} 是否成功
+   */
+  async notify({ title, message, type = 'info', sound = false }) {
+    throw new Error('Must implement notify');
+  }
+
+  // ============ 声音播放 ============
+
+  /**
+   * 播放声音文件
+   * @param {string} soundPath - 声音文件路径
+   * @returns {Promise<boolean>} 是否成功
+   */
+  async playSound(soundPath) {
+    throw new Error('Must implement playSound');
+  }
+
+  // ============ 终端管理 ============
+
+  /**
+   * 在指定目录启动终端
+   * @param {Object} options - 启动选项
+   * @param {string} options.cwd - 工作目录
+   * @param {string} options.shell - shell 类型
+   * @param {string} options.command - 要执行的命令
+   * @returns {Promise<boolean>} 是否成功
+   */
+  async launchTerminal({ cwd, shell, command }) {
+    throw new Error('Must implement launchTerminal');
+  }
+
+  // ============ 路径处理 ============
+
   /**
    * 获取平台名称
    * @returns {string} platform: windows|linux|macos
@@ -276,6 +346,17 @@ export class PlatformInterface {
   }
 
   /**
+   * 解析波浪号路径
+   * @param {string} path - 可能包含 ~ 的路径
+   * @returns {string} 解析后的绝对路径
+   */
+  resolveHomePath(path) {
+    throw new Error('Must implement resolveHomePath');
+  }
+
+  // ============ 终端信息 ============
+
+  /**
    * 获取默认 shell 类型
    * @returns {string} shell 类型: powershell|pwsh|bash|zsh|cmd
    */
@@ -285,7 +366,7 @@ export class PlatformInterface {
 
   /**
    * 检查是否支持某功能
-   * @param {string} feature - 功能名称: protocol|notify|sound
+   * @param {string} feature - 功能名称: protocol|notify|sound|config
    * @returns {boolean} 是否支持
    */
   supports(feature) {
@@ -409,7 +490,7 @@ git commit -m "feat: add base platform implementation"
 import { BasePlatform } from './base.mjs';
 import { resolve } from 'path';
 
-export default class WindowsPlatform extends BasePlatform {
+export class WindowsPlatform extends BasePlatform {
 
   getName() {
     return 'windows';
@@ -472,7 +553,7 @@ git commit -m "feat: add Windows platform implementation"
 import { BasePlatform } from './base.mjs';
 import { resolve } from 'path';
 
-export default class LinuxPlatform extends BasePlatform {
+export class LinuxPlatform extends BasePlatform {
 
   getName() {
     return 'linux';
@@ -537,7 +618,7 @@ git commit -m "feat: add Linux platform implementation"
 import { BasePlatform } from './base.mjs';
 import { resolve } from 'path';
 
-export default class MacOSPlatform extends BasePlatform {
+export class MacOSPlatform extends BasePlatform {
 
   getName() {
     return 'macos';
@@ -599,9 +680,9 @@ git commit -m "feat: add macOS platform implementation"
 ```javascript
 // cli/src/platform/index.mjs
 
-import WindowsPlatform from './windows.mjs';
-import LinuxPlatform from './linux.mjs';
-import MacOSPlatform from './macos.mjs';
+import { WindowsPlatform } from './windows.mjs';
+import { LinuxPlatform } from './linux.mjs';
+import { MacOSPlatform } from './macos.mjs';
 
 /**
  * 自动检测并创建平台实例
@@ -896,8 +977,8 @@ export class ConfigStore {
    * @returns {Promise<string>} 临时文件路径
    */
   async writeTempConfig(config) {
-    const tmpDir = process.env.TEMP || '/tmp';
-    const tmpFile = join(tmpDir, `gnc-settings-${process.pid}.json`);
+    const { tmpdir } = await import('os');
+    const tmpFile = join(tmpdir(), `gnc-settings-${process.pid}.json`);
 
     await writeFile(tmpFile, JSON.stringify(config, null, 2), 'utf-8');
     return tmpFile;
@@ -932,6 +1013,8 @@ git commit -m "feat: add config store service"
 // cli/src/commands/config.mjs
 
 import chalk from 'chalk';
+import { spawn } from 'child_process';
+import { unlink } from 'fs/promises';
 import { platform } from '../platform/index.mjs';
 import { ConfigStore } from '../services/config-store.mjs';
 import { logger } from '../utils/logger.mjs';
@@ -1000,15 +1083,12 @@ export class ConfigCommands {
     const tempConfigPath = await this.store.writeTempConfig(config);
 
     // 启动 Claude
-    const { spawn } = await import('child_process');
-
     const claude = spawn('claude', ['--settings', tempConfigPath, ...extraArgs], {
       stdio: 'inherit'
     });
 
     claude.on('exit', (code) => {
       // 清理临时文件
-      const { unlink } = require('fs/promises');
       unlink(tempConfigPath).catch(() => {});
       process.exit(code);
     });
@@ -1044,7 +1124,8 @@ git commit -m "feat: add config management commands"
 
 import chalk from 'chalk';
 import { existsSync } from 'fs';
-import { exec } from 'child_process';
+import { spawn } from 'child_process';
+import { join } from 'path';
 import { platform } from '../platform/index.mjs';
 import { logger } from '../utils/logger.mjs';
 
@@ -1093,8 +1174,10 @@ export class WebCommands {
     logger.info(`启动 GNC Web 管理后台 (端口: ${port})...`);
 
     return new Promise((resolve, reject) => {
-      const serverProcess = exec(`cd ${this.webDir} && PORT=${port} npm start`, {
-        stdio: 'inherit'
+      const serverProcess = spawn('npm', ['start'], {
+        cwd: this.webDir,
+        stdio: 'inherit',
+        env: { ...process.env, PORT: port }
       });
 
       serverProcess.on('error', (err) => {
@@ -1121,12 +1204,21 @@ export class WebCommands {
     const clientDir = join(platform.getConfigDir(), 'web/client');
 
     return new Promise((resolve) => {
-      exec(`cd ${clientDir} && npm run build`, (error) => {
-        if (error) {
-          resolve(false);
-        } else {
+      const buildProcess = spawn('npm', ['run', 'build'], {
+        cwd: clientDir,
+        stdio: 'inherit'
+      });
+
+      buildProcess.on('error', () => {
+        resolve(false);
+      });
+
+      buildProcess.on('exit', (code) => {
+        if (code === 0) {
           logger.success('前端构建完成');
           resolve(true);
+        } else {
+          resolve(false);
         }
       });
     });
@@ -1424,21 +1516,35 @@ git commit -m "docs: add CLI installation and usage instructions"
 
 在完成所有任务后，验证以下功能：
 
+### Windows 环境验证
 - [ ] `gnc --version` 显示版本号
 - [ ] `gnc list` 列出所有配置
 - [ ] `gnc use <config>` 设置默认配置
 - [ ] `gnc <config>` 启动 Claude（需要 claude 命令）
 - [ ] `gnc web` 启动 Web 管理后台
-- [ ] 跨平台：在 Windows/Linux/macOS 上都能运行
+
+### Linux/macOS 环境验证
+- [ ] 在 Linux/macOS 系统上运行相同命令
+- [ ] 验证路径格式正确（正斜杠）
+- [ ] 验证临时文件创建在 `/tmp` 目录
+
+### 跨平台兼容性检查
+- [ ] 所有路径使用 `path.join()` / `path.resolve()`
+- [ ] 无硬编码路径分隔符
+- [ ] 进程启动使用 `spawn()` 而非 shell 命令
+- [ ] 临时文件使用 `os.tmpdir()`
 
 ---
 
 ## 已知限制（后续计划实现）
 
-1. **协议注册** - Windows 注册表、Linux .desktop、macOS .app bundle
-2. **通知系统** - 跨平台系统通知
-3. **代理服务器** - Token 跟踪代理
-4. **声音播放** - 跨平台声音播放
+1. **协议注册** - 平台接口已定义但未实现（Windows 注册表、Linux .desktop、macOS .app bundle）
+2. **通知系统** - 平台接口已定义但未实现（跨平台系统通知）
+3. **代理服务器** - 完整的 Token 跟踪代理服务器
+4. **声音播放** - 平台接口已定义但未实现（跨平台声音播放）
 5. **测试** - 单元测试和集成测试
+6. **错误处理** - 命令级别的统一错误处理层
 
 这些功能将在第二个实施计划中完成。
+
+**注意**：当前计划专注于核心配置管理功能。平台接口方法已定义完整，但实现部分抛出 `Error('Must implement xxx')`，这是预期行为，将在第二个计划中补充实现。
