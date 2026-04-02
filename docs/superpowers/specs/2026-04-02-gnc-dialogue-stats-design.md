@@ -142,26 +142,91 @@ CREATE TABLE IF NOT EXISTS commands (
 
 ### 数据库版本管理
 
-在 `initDB()` 中检查并更新数据库版本：
+在 `web/server/src/db/sqlite.js` 的 `initDB()` 函数中添加对话统计表的初始化逻辑：
 
 ```javascript
 // web/server/src/db/sqlite.js
 const DIALOGUE_STATS_VERSION = 1;
 
-function initDB() {
+async function initDB(customPath = null) {
+  if (db) {
+    return db;
+  }
+
   // ... 现有初始化代码 ...
 
   // 检查对话统计表版本
-  const version = db.exec(
+  const versionResult = await query(
     "SELECT version FROM db_version WHERE key = 'dialogue_stats'"
   );
 
-  if (!version.length || version[0].values[0][0] < DIALOGUE_STATS_VERSION) {
-    // 创建或更新对话统计表
-    createDialogueStatsTables();
+  const currentVersion = versionResult.length > 0 ? versionResult[0].version : 0;
+
+  if (currentVersion < DIALOGUE_STATS_VERSION) {
+    // 创建对话统计表
+    await createDialogueStatsTables();
     // 更新版本
-    db.exec("INSERT OR REPLACE INTO db_version (key, version) VALUES ('dialogue_stats', " + DIALOGUE_STATS_VERSION + ")");
+    await run(
+      "INSERT OR REPLACE INTO db_version (key, version) VALUES (?, ?)",
+      ['dialogue_stats', DIALOGUE_STATS_VERSION]
+    );
   }
+
+  return db;
+}
+
+async function createDialogueStatsTables() {
+  // 数据库版本表
+  await run(`CREATE TABLE IF NOT EXISTS db_version (
+    key TEXT PRIMARY KEY,
+    version INTEGER
+  )`);
+
+  // 对话记录表
+  await run(`CREATE TABLE IF NOT EXISTS dialogues (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    content TEXT NOT NULL,
+    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+    workspace TEXT,
+    workspace_id TEXT,
+    session_id TEXT,
+    config_name TEXT
+  )`);
+
+  // 词语频率表
+  await run(`CREATE TABLE IF NOT EXISTS word_frequency (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    word TEXT NOT NULL UNIQUE,
+    frequency INTEGER DEFAULT 1,
+    last_seen DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`);
+
+  // 关键词表
+  await run(`CREATE TABLE IF NOT EXISTS keywords (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    keyword TEXT NOT NULL,
+    weight REAL,
+    dialogue_id INTEGER,
+    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (dialogue_id) REFERENCES dialogues(id)
+  )`);
+
+  // 指令统计表
+  await run(`CREATE TABLE IF NOT EXISTS commands (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    command TEXT NOT NULL,
+    args TEXT,
+    frequency INTEGER DEFAULT 1,
+    last_used DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`);
+
+  // 创建索引
+  try {
+    await run('CREATE INDEX IF NOT EXISTS idx_dialogues_timestamp ON dialogues(timestamp)');
+  } catch (e) { /* ignore */ }
+  try {
+    await run('CREATE INDEX IF NOT EXISTS idx_dialogues_session ON dialogues(session_id)');
+  } catch (e) { /* ignore */ }
 }
 ```
 
@@ -187,50 +252,48 @@ function initDB() {
 ```json
 // GET /api/dialogue-stats/words
 {
-  "success": true,
-  "data": {
-    "words": [
-      {"text": "配置", "value": 156},
-      {"text": "统计", "value": 89},
-      {"text": "分析", "value": 67}
-    ]
-  }
+  "words": [
+    {"text": "配置", "value": 156},
+    {"text": "统计", "value": 89},
+    {"text": "分析", "value": 67}
+  ]
 }
 
 // GET /api/dialogue-stats/trend?days=7
 {
-  "success": true,
-  "data": {
-    "dates": ["2026-03-27", "2026-03-28", ...],
-    "series": [
-      {"name": "配置", "data": [12, 15, 8, ...]},
-      {"name": "统计", "data": [5, 8, 12, ...]}
-    ]
-  }
+  "dates": ["2026-03-27", "2026-03-28", ...],
+  "series": [
+    {"name": "配置", "data": [12, 15, 8, ...]},
+    {"name": "统计", "data": [5, 8, 12, ...]}
+  ]
 }
 
 // POST /api/dialogue-stats/track
 {
   "success": true,
-  "data": {
-    "id": 1234,
-    "wordsProcessed": 5,
-    "keywordsExtracted": 3
-  }
+  "id": 1234,
+  "wordsProcessed": 5,
+  "keywordsExtracted": 3
+}
+
+// DELETE /api/dialogue-stats/clear
+{
+  "success": true,
+  "deletedCount": 1234
 }
 ```
 
 ### 错误响应格式
 
-所有错误响应统一格式：
+所有错误响应统一格式（与现有 stats.js 一致）：
 
 ```json
 {
-  "success": false,
-  "error": "错误描述信息",
-  "code": "ERROR_CODE"
+  "error": "错误描述信息"
 }
 ```
+
+**注意：** 为保持与现有 `stats.js` 架构一致，GET 请求成功时直接返回数据对象，不包装 `success` 字段。POST/DELETE 请求返回包含 `success` 字段的对象。
 
 ### HTTP 状态码规范
 
@@ -403,22 +466,73 @@ const routes = [
 
 ```powershell
 # dialogue-tracker-hook.ps1
+$queuePath = "$env:USERPROFILE\.gnc\data\dialogue-queue.json"
+$queueMaxSize = 1000  # 最大队列条目数
+
 try {
     Invoke-RestMethod -Uri $apiUrl -Method POST -Body $payload `
         -ContentType 'application/json' -TimeoutSec 3 `
         -ErrorAction Stop
 } catch {
     # API 失败，写入本地队列
-    $queuePath = "$env:USERPROFILE\.gnc\data\dialogue-queue.json"
     $queue = if (Test-Path $queuePath) {
         Get-Content $queuePath | ConvertFrom-Json
     } else { @() }
-    $queue += $payload
-    $queue | ConvertTo-Json -Depth 10 | Set-Content $queuePath
+
+    # 限制队列大小
+    if ($queue.Count -lt $queueMaxSize) {
+        $queue += $payload
+        $queue | ConvertTo-Json -Depth 10 | Set-Content $queuePath
+    }
 }
 ```
 
-服务器恢复后，后端定期检查并处理队列中的数据。
+**后端队列处理：**
+
+```javascript
+// web/server/src/services/dialogueDB.js
+class DialogueDB {
+  async processQueue() {
+    const queuePath = path.join(getDataDir(), 'dialogue-queue.json');
+
+    if (!fs.existsSync(queuePath)) {
+      return 0;
+    }
+
+    try {
+      const queue = JSON.parse(fs.readFileSync(queuePath, 'utf8'));
+      let processed = 0;
+
+      for (const item of queue) {
+        try {
+          await this.insertDialogueFromQueue(item);
+          processed++;
+        } catch (e) {
+          log('ERROR', 'Failed to process queue item', { error: e.message });
+        }
+      }
+
+      // 清空队列
+      if (processed > 0) {
+        fs.writeFileSync(queuePath, '[]');
+      }
+
+      return processed;
+    } catch (e) {
+      log('ERROR', 'Failed to process queue', { error: e.message });
+      return 0;
+    }
+  }
+}
+
+// 定时任务：每 5 分钟处理一次队列
+setInterval(async () => {
+  const processed = await dialogueDB.processQueue();
+  if (processed > 0) {
+    log('INFO', `Processed ${processed} items from queue`);
+  }
+}, 5 * 60 * 1000);
+```
 
 ### 数据库事务
 
@@ -464,14 +578,24 @@ class DialogueDB {
 
 1. **安装编译工具（Windows）**
    ```bash
-   # nodejieba 是原生模块，需要编译环境
+   # nodejieba 是原生 C++ 模块，需要编译环境
+   # 方法一：使用 windows-build-tools（已弃用，但仍可用）
    npm install --global windows-build-tools
+
+   # 方法二：手动安装
+   # 1. 安装 Visual Studio Build Tools
+   # 2. 安装 Python 3.x
+   # 3. 设置环境变量
    ```
 
 2. **安装依赖**
    ```bash
    cd ~/.gnc/web/server
    npm install nodejieba  # sql.js 已在现有项目中
+
+   # 如果 nodejieba 安装失败，可以使用预编译版本
+   # npm install nodejieba@2.6.0 --build-from-source=false
+
    cd ../client
    npm install echarts wordcloud2.js
    ```
@@ -494,6 +618,14 @@ class DialogueDB {
    cd ~/.gnc/web
    npm start
    ```
+
+### 依赖安装注意事项
+
+**nodejieba 安装可能遇到的问题：**
+
+- **编译错误**：确保已安装 Python 和 C++ 编译工具
+- **版本兼容**：nodejieba 与 Node.js 版本有关，建议使用 Node.js 16-20
+- **备选方案**：如果安装失败，可以考虑使用纯 JavaScript 实现的分词库（如 `segmentit`）
 
 ## 测试方案
 
