@@ -2,6 +2,8 @@ const initSqlJs = require('sql.js');
 const path = require('path');
 const fs = require('fs');
 
+const DIALOGUE_STATS_VERSION = 1;
+
 // 获取 GNC 数据目录
 const getDataDir = () => {
   const homeDir = process.env.HOME || process.env.USERPROFILE;
@@ -112,6 +114,29 @@ async function initDB(customPath = null) {
 
   // 初始化后保存一次
   saveDB(customPath);
+
+  // 确保 db_version 表存在
+  try {
+    db.run(`CREATE TABLE IF NOT EXISTS db_version (
+      key TEXT PRIMARY KEY,
+      version INTEGER
+    )`);
+  } catch (e) { /* ignore */ }
+
+  // 检查对话统计表版本
+  const versionResult = await query(
+    "SELECT version FROM db_version WHERE key = 'dialogue_stats'"
+  );
+
+  const currentVersion = versionResult.length > 0 ? versionResult[0].version : 0;
+
+  if (currentVersion < DIALOGUE_STATS_VERSION) {
+    await createDialogueStatsTables();
+    await run(
+      "INSERT OR REPLACE INTO db_version (key, version) VALUES (?, ?)",
+      ['dialogue_stats', DIALOGUE_STATS_VERSION]
+    );
+  }
 
   return db;
 }
@@ -283,6 +308,57 @@ async function insertTokenUsage(data) {
   return await run(sql, params);
 }
 
+/**
+ * 创建对话统计表
+ */
+async function createDialogueStatsTables() {
+  // 对话记录表
+  await run(`CREATE TABLE IF NOT EXISTS dialogues (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    content TEXT NOT NULL,
+    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+    workspace TEXT,
+    workspace_id TEXT,
+    session_id TEXT,
+    config_name TEXT
+  )`);
+
+  // 词语频率表
+  await run(`CREATE TABLE IF NOT EXISTS word_frequency (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    word TEXT NOT NULL UNIQUE,
+    frequency INTEGER DEFAULT 1,
+    last_seen DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`);
+
+  // 关键词表
+  await run(`CREATE TABLE IF NOT EXISTS keywords (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    keyword TEXT NOT NULL,
+    weight REAL,
+    dialogue_id INTEGER,
+    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (dialogue_id) REFERENCES dialogues(id)
+  )`);
+
+  // 指令统计表
+  await run(`CREATE TABLE IF NOT EXISTS commands (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    command TEXT NOT NULL,
+    args TEXT,
+    frequency INTEGER DEFAULT 1,
+    last_used DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`);
+
+  // 创建索引
+  try {
+    await run('CREATE INDEX IF NOT EXISTS idx_dialogues_timestamp ON dialogues(timestamp)');
+  } catch (e) { /* ignore */ }
+  try {
+    await run('CREATE INDEX IF NOT EXISTS idx_dialogues_session ON dialogues(session_id)');
+  } catch (e) { /* ignore */ }
+}
+
 module.exports = {
   initDB,
   getDB,
@@ -296,5 +372,6 @@ module.exports = {
   run,
   exec,
   queryAll,
-  insertTokenUsage
+  insertTokenUsage,
+  createDialogueStatsTables
 };
