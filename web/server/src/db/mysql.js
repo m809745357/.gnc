@@ -144,7 +144,7 @@ async function initDB() {
 
     for (const statement of statements) {
       try {
-        await pool.promise().query(statement);
+        await pool.query(statement);
       } catch (e) {
         // 忽略 "already exists" 错误
         if (!e.message.includes('already exists')) {
