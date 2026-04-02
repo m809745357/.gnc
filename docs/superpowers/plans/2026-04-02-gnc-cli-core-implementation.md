@@ -493,7 +493,7 @@ git commit -m "feat: add base platform implementation"
 // cli/src/platform/windows.mjs
 
 import { BasePlatform } from './base.mjs';
-import { resolve } from 'path';
+import { resolve, win32 } from 'path';
 
 export class WindowsPlatform extends BasePlatform {
 
@@ -508,7 +508,6 @@ export class WindowsPlatform extends BasePlatform {
 
   normalizePath(path) {
     // 使用 path.win32.normalize 进行安全的路径规范化
-    const { win32 } = await import('path');
     return win32.normalize(path);
   }
 
