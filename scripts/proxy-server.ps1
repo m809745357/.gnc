@@ -1,7 +1,16 @@
 # GNC Token Tracking Proxy
-# 简化版本，专注于稳定性
+# 后台作业队列版本，解决并发问题和工具调用问题
 
 param([int]$Port, [string]$ApiBaseUrl, [string]$LogFile, [switch]$Verbose)
+
+# =============================================================================
+# 全局变量 - 后台作业队列系统
+# =============================================================================
+$script:JobQueue = [System.Collections.Queue]::new()
+$script:QueueSyncRoot = [object]::new()
+$script:MaxWorkerJobs = 5
+$script:WorkerJobs = @()
+$script:JobRunning = $true
 
 function Write-Log {
     param([string]$M)
@@ -24,7 +33,202 @@ $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Start()
 
-Write-Log "Proxy started on port $Port"
+Write-Log "Proxy started on port $Port with $MaxWorkerJobs worker jobs"
+
+# =============================================================================
+# 后台作业队列系统函数
+# =============================================================================
+
+function Enqueue-TokenTask {
+    param(
+        [string]$ResponseJson,
+        [string]$ModelName,
+        [string]$ConfigName,
+        [string]$Workspace,
+        [string]$SessionId
+    )
+
+    $task = @{
+        response_body = $ResponseJson
+        model_name = $ModelName
+        config_name = $ConfigName
+        workspace = $Workspace
+        session_id = $SessionId
+        timestamp = Get-Date
+    }
+
+    [System.Threading.Monitor]::Enter($script:QueueSyncRoot)
+    try {
+        $script:JobQueue.Enqueue($task)
+    } finally {
+        [System.Threading.Monitor]::Exit($script:QueueSyncRoot)
+    }
+}
+
+function Start-WorkerJob {
+    param([int]$WorkerId)
+
+    $jobScript = {
+        param($QueueSyncRootRef, $JobRunningRef, $ApiBaseUrl, $LogFile, $Verbose, $WorkerId)
+
+        function Write-WorkerLog {
+            param([string]$M)
+            $timestamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
+            $msg = "[Worker-$WorkerId $timestamp] $M"
+            if ($Verbose) { Write-Host $msg }
+            if ($LogFile) {
+                try { Add-Content -Path $LogFile -Value $msg } catch { }
+            }
+        }
+
+        Write-WorkerLog "Started and ready for tasks"
+
+        while ($true) {
+            Start-Sleep -Milliseconds 100
+
+            if (-not $JobRunningRef.Value) {
+                Write-WorkerLog "Shutting down"
+                break
+            }
+
+            $task = $null
+            $syncRoot = $QueueSyncRootRef.Value
+            [System.Threading.Monitor]::Enter($syncRoot)
+            try {
+                if ($script:JobQueue.Count -gt 0) {
+                    $task = $script:JobQueue.Dequeue()
+                }
+            } finally {
+                [System.Threading.Monitor]::Exit($syncRoot)
+            }
+
+            if ($task) {
+                Write-WorkerLog "Processing task for session: $($task.session_id)"
+                try {
+                    $dataLines = $task.response_body -split '\r?\n' | Where-Object { $_ -match '^data:' }
+                    $foundUsage = $false
+                    $respObj = $null
+
+                    if ($dataLines.Count -gt 0) {
+                        foreach ($line in $dataLines) {
+                            $jsonStr = $line -replace '^data:\s*', ''
+                            try {
+                                $dataObj = $jsonStr | ConvertFrom-Json
+                                if ($dataObj.type -eq 'message_delta' -and $dataObj.usage) {
+                                    $respObj = $dataObj
+                                    $foundUsage = $true
+                                    break
+                                }
+                            } catch { }
+                        }
+                    }
+
+                    if (-not $foundUsage) {
+                        try {
+                            $respObj = $task.response_body | ConvertFrom-Json
+                            if ($respObj.usage) {
+                                $foundUsage = $true
+                            }
+                        } catch { }
+                    }
+
+                    if ($foundUsage -and $respObj.usage) {
+                        $inputTokens = $respObj.usage.input_tokens
+                        $outputTokens = $respObj.usage.output_tokens
+                        if (-not $inputTokens) { $inputTokens = $respObj.usage.prompt_tokens }
+                        if (-not $outputTokens) { $outputTokens = $respObj.usage.completion_tokens }
+
+                        if ($inputTokens -or $outputTokens) {
+                            $in = if ($inputTokens) { $inputTokens } else { 0 }
+                            $out = if ($outputTokens) { $outputTokens } else { 0 }
+                            $total = $in + $out
+
+                            Write-WorkerLog "✅ Tokens: $total (in: $in, out: $out)"
+
+                            $tokenData = @{
+                                workspace_id = $task.workspace
+                                config_name = $task.config_name
+                                model_name = $task.model_name
+                                session_id = $task.session_id
+                                input_tokens = $in
+                                output_tokens = $out
+                                total_tokens = $total
+                                event_type = 'response'
+                            } | ConvertTo-Json -Compress
+
+                            try {
+                                $result = Invoke-RestMethod -Uri "$ApiBaseUrl/api/stats/record" -Method POST -Body $tokenData -ContentType 'application/json' -TimeoutSec 5
+                                Write-WorkerLog "✓ Token recorded"
+                            } catch {
+                                Write-WorkerLog "✗ Failed to record: $($_.Exception.Message)"
+                            }
+                        }
+                    } else {
+                        Write-WorkerLog "ℹ️  No usage data found"
+                    }
+                } catch {
+                    Write-WorkerLog "✗ Task processing error: $($_.Exception.Message)"
+                }
+            }
+        }
+    }
+
+    $queueSyncRootRef = [ref]$QueueSyncRoot
+    $jobRunningRef = [ref]$jobRunning
+
+    $runspace = [runspacefactory]::CreateRunspace()
+    $runspace.Open()
+    $runspace.SessionStateProxy.SetVariable('QueueSyncRootRef', $queueSyncRootRef)
+    $runspace.SessionStateProxy.SetVariable('JobRunningRef', $jobRunningRef)
+    $runspace.SessionStateProxy.SetVariable('script:JobQueue', $script:JobQueue)
+
+    $powershell = [powershell]::Create()
+    $powershell.Runspace = $runspace
+    $null = $powershell.AddScript($jobScript.ToString()).AddArgument($queueSyncRootRef).AddArgument($jobRunningRef).AddArgument($ApiBaseUrl).AddArgument($LogFile).AddArgument($Verbose).AddArgument($WorkerId)
+
+    $asyncResult = $powershell.BeginInvoke()
+
+    return @{
+        PowerShell = $powershell
+        Runspace = $runspace
+        AsyncResult = $asyncResult
+        WorkerId = $WorkerId
+    }
+}
+
+function Stop-WorkerPool {
+    Write-Log "Stopping worker pool..."
+    $script:JobRunning = $false
+
+    foreach ($job in $script:WorkerJobs) {
+        try {
+            $job.PowerShell.Stop()
+            $job.PowerShell.EndInvoke($job.AsyncResult)
+            $job.PowerShell.Dispose()
+            $job.Runspace.Close()
+            $job.Runspace.Dispose()
+            Write-Log "✓ Worker $($job.WorkerId) stopped"
+        } catch {
+            Write-Log "⚠ Warning stopping worker $($job.WorkerId): $($_.Exception.Message)"
+        }
+    }
+
+    $script:WorkerJobs = @()
+    Write-Log "Worker pool stopped"
+}
+
+# 初始化工作池
+Write-Log "Initializing worker pool..."
+for ($i = 1; $i -le $MaxWorkerJobs; $i++) {
+    $job = Start-WorkerJob -WorkerId $i
+    $script:WorkerJobs += $job
+    Write-Log "✓ Worker $i started"
+}
+Write-Log "Worker pool initialized with $MaxWorkerJobs workers"
+
+# =============================================================================
+# 主请求处理循环
+# =============================================================================
 
 try {
     while ($listener.IsListening) {
@@ -41,9 +245,11 @@ try {
                 continue
             }
 
-            # Read body
+            # Read request body
+            $originalBody = $null
             $body = $null
             $modelName = $null
+
             if ($req.HasEntityBody) {
                 $contentLength = $req.ContentLength64
                 $buffer = New-Object byte[] $contentLength
@@ -55,19 +261,28 @@ try {
                 }
                 $originalBody = [System.Text.Encoding]::UTF8.GetString($buffer, 0, $totalRead)
 
-                # Filter incompatible fields
+                # Extract model name
                 try {
                     $reqObj = $originalBody | ConvertFrom-Json
                     $modelName = $reqObj.model
-                    $filtered = $reqObj.PSObject.Copy()
-                    if ($filtered.PSObject.Properties.Name -contains 'output_config') {
-                        $filtered.PSObject.Properties.Remove('output_config')
-                    }
-                    if ($filtered.PSObject.Properties.Name -contains 'tools') {
-                        $filtered.PSObject.Properties.Remove('tools')
-                    }
-                    $body = $filtered | ConvertTo-Json -Depth 10 -Compress
                 } catch {
+                    $modelName = $null
+                }
+
+                # Only remove output_config, keep everything else including tools
+                if ($originalBody -match '"output_config"\s*:\s*\{') {
+                    try {
+                        $reqObj = $originalBody | ConvertFrom-Json
+                        if ($reqObj.PSObject.Properties.Name -contains 'output_config') {
+                            $reqObj.PSObject.Properties.Remove('output_config')
+                            $body = $reqObj | ConvertTo-Json -Depth 20
+                        } else {
+                            $body = $originalBody
+                        }
+                    } catch {
+                        $body = $originalBody
+                    }
+                } else {
                     $body = $originalBody
                 }
             }
@@ -80,7 +295,6 @@ try {
             $sessionId = 'unknown'
             $realApiUrl = $rawPath.Substring(1) + $req.Url.Query
 
-            # Extract session ID from headers
             $sessionHeader = $req.Headers['X-Claude-Code-Session-Id']
             if ($sessionHeader) {
                 $sessionId = $sessionHeader
@@ -161,117 +375,52 @@ try {
 
             $responseBody = [System.Text.Encoding]::UTF8.GetString($responseBytes)
 
-            # Send response
+            # Forward response headers
             $resp.StatusCode = [int]$webResp.StatusCode
+            $resp.StatusDescription = $webResp.StatusDescription
+
+            foreach ($key in $webResp.Headers.AllKeys) {
+                switch ($key) {
+                    'Transfer-Encoding' { }
+                    'Content-Encoding' { }
+                    'Content-Length' { }
+                    'Connection' { }
+                    default {
+                        try {
+                            $values = $webResp.Headers.GetValues($key)
+                            foreach ($val in $values) {
+                                $resp.AddHeader($key, $val)
+                            }
+                        } catch { }
+                    }
+                }
+            }
+
+            # Send response body
             $resp.OutputStream.Write($responseBytes, 0, $responseBytes.Length)
             $resp.Close()
 
             Write-Log "← $($webResp.StatusCode) ($($responseBytes.Length) bytes)"
 
-            # Token extraction (async - fire and forget)
-            $scriptBlock = {
-                param($responseBody, $modelName, $gncConfig, $gncWorkspace, $sessionId, $apiBaseUrl, $logFile)
-
-                $AsyncLog = {
-                    param($msg)
-                    $timestamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
-                    $logMsg = "[ASYNC $timestamp] $msg"
-                    Write-Host $logMsg
-                    if ($logFile) {
-                        try { Add-Content -Path $logFile -Value $logMsg } catch { }
-                    }
-                }
-
+            # Enqueue token extraction task
+            if ($responseBody) {
                 try {
-                    & $AsyncLog "=== Token Extraction Start ==="
-                    & $AsyncLog "Config: $gncConfig, Model: $modelName, Session: $sessionId"
+                    Enqueue-TokenTask -ResponseJson $responseBody -ModelName $modelName -ConfigName $gncConfig -Workspace $gncWorkspace -SessionId $sessionId
 
-                    $dataLines = $responseBody -split '\r?\n' | Where-Object { $_ -match '^data:' }
-                    $foundUsage = $false
-                    $respObj = $null
-
-                    & $AsyncLog "SSE data lines: $($dataLines.Count)"
-
-                    if ($dataLines.Count -gt 0) {
-                        foreach ($line in $dataLines) {
-                            $jsonStr = $line -replace '^data:\s*', ''
-                            try {
-                                $dataObj = $jsonStr | ConvertFrom-Json
-                                # Check if this is a message_delta with usage
-                                if ($dataObj.type -eq 'message_delta' -and $dataObj.usage) {
-                                    $respObj = $dataObj
-                                    $foundUsage = $true
-                                    & $AsyncLog "Usage found in message_delta"
-                                    & $AsyncLog "Usage details: $($dataObj.usage | ConvertTo-Json -Compress)"
-                                    break
-                                }
-                            } catch {
-                                # Invalid JSON, skip
-                            }
-                        }
+                    [System.Threading.Monitor]::Enter($script:QueueSyncRoot)
+                    try {
+                        $queueSize = $script:JobQueue.Count
+                    } finally {
+                        [System.Threading.Monitor]::Exit($script:QueueSyncRoot)
                     }
 
-                    if (-not $foundUsage) {
-                        & $AsyncLog "No SSE usage, trying direct JSON"
-                        try {
-                            $respObj = $responseBody | ConvertFrom-Json
-                            if ($respObj.usage) {
-                                $foundUsage = $true
-                                & $AsyncLog "Usage found in direct JSON"
-                            }
-                        } catch {
-                            & $AsyncLog "Failed to parse JSON: $($_.Exception.Message)"
-                        }
+                    if ($Verbose -and $queueSize -gt 0) {
+                        Write-Log "📥 Queue size: $queueSize"
                     }
-
-                    if ($foundUsage -and $respObj.usage) {
-                        $inputTokens = $respObj.usage.input_tokens
-                        $outputTokens = $respObj.usage.output_tokens
-                        if (-not $inputTokens) { $inputTokens = $respObj.usage.prompt_tokens }
-                        if (-not $outputTokens) { $outputTokens = $respObj.usage.completion_tokens }
-
-                        if ($inputTokens -or $outputTokens) {
-                            $in = if ($inputTokens) { $inputTokens } else { 0 }
-                            $out = if ($outputTokens) { $outputTokens } else { 0 }
-                            $total = $in + $out
-
-                            & $AsyncLog "Tokens: $total (in: $in, out: $out)"
-
-                            $tokenData = @{
-                                workspace_id = $gncWorkspace
-                                config_name = $gncConfig
-                                model_name = $modelName
-                                session_id = $sessionId
-                                input_tokens = $in
-                                output_tokens = $out
-                                total_tokens = $total
-                                event_type = 'response'
-                            } | ConvertTo-Json -Compress
-
-                            & $AsyncLog "Recording: $tokenData"
-
-                            try {
-                                $result = Invoke-RestMethod -Uri "$apiBaseUrl/api/stats/record" -Method POST -Body $tokenData -ContentType 'application/json' -TimeoutSec 5
-                                & $AsyncLog "✓ Token recorded successfully"
-                            } catch {
-                                & $AsyncLog "✗ Record failed: $($_.Exception.Message)"
-                            }
-                        } else {
-                            & $AsyncLog "Usage data found but tokens are 0"
-                        }
-                    } else {
-                        & $AsyncLog "No usage data found"
-                    }
-
-                    & $AsyncLog "=== Token Extraction End ==="
                 } catch {
-                    & $AsyncLog "✗ Error: $($_.Exception.Message)"
+                    Write-Log "⚠ Failed to enqueue token task: $($_.Exception.Message)"
                 }
             }
-
-            $ps = [PowerShell]::Create()
-            $null = $ps.AddScript($scriptBlock.ToString()).AddArgument($responseBody).AddArgument($modelName).AddArgument($gncConfig).AddArgument($gncWorkspace).AddArgument($sessionId).AddArgument($ApiBaseUrl).AddArgument($LogFile)
-            $ps.BeginInvoke() | Out-Null
 
         } catch {
             Write-Log "Error: $($_.Exception.Message)"
@@ -283,5 +432,6 @@ try {
     }
 } finally {
     $listener.Stop()
-    Write-Log "Proxy stopped"
+    Stop-WorkerPool
+    Write-Log "Proxy stopped and all resources cleaned up"
 }
