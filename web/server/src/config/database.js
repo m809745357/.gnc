@@ -1,3 +1,6 @@
+// 加载环境变量
+require('dotenv').config();
+
 module.exports = {
   host: process.env.MYSQL_HOST || 'localhost',
   port: parseInt(process.env.MYSQL_PORT) || 3306,
