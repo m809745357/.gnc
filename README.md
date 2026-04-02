@@ -32,13 +32,15 @@
 ├── sounds/               # 提示音目录（用户数据，不提交到 git）
 │   └── README.txt
 ├── data/                 # 数据目录（用户数据，不提交到 git）
-│   └── stats.db             # Token 统计数据库
+│   └── stats.db             # SQLite 备份数据库（已弃用）
 ├── web/                  # Web 管理后台
 │   ├── server/             # Express 后端
 │   │   ├── src/
 │   │   │   ├── db/
-│   │   │   │   ├── sqlite.js      # 数据库模块
-│   │   │   │   └── schema.sql     # 数据库架构
+│   │   │   │   ├── mysql.js        # MySQL 数据库模块
+│   │   │   │   ├── pool.js         # MySQL 连接池
+│   │   │   │   ├── schema/         # MySQL 表结构
+│   │   │   │   └── migrate/        # 数据迁移工具
 │   │   │   ├── routes/
 │   │   │   │   ├── config.js       # 配置管理 API
 │   │   │   │   ├── workspace.js    # 工作区 API
@@ -182,6 +184,31 @@ cd ~/.gnc/web/server && npm start
 ```
 
 启动后访问 http://localhost:3000 进入 Web 管理后台，可在"通知设置"页面配置通知行为。
+
+### 数据库配置
+
+Web 管理后台使用 MySQL 数据库存储数据。
+
+#### 环境变量
+
+复制 `web/server/.env.example` 到 `web/server/.env` 并配置：
+
+```env
+MYSQL_HOST=localhost
+MYSQL_PORT=3306
+MYSQL_USER=root
+MYSQL_PASSWORD=your_password
+MYSQL_DATABASE=gnc_database
+```
+
+#### 初始化
+
+首次启动时会自动创建表结构。如需从旧版 SQLite 迁移数据：
+
+```bash
+cd web/server
+node src/db/migrate/migrate-to-mysql.js ~/.gnc/data/gnc.db
+```
 
 ### 配置 Claude Code Hooks
 
