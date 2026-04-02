@@ -1,4 +1,10 @@
-const { query, run, log } = require('../db/sqlite');
+const db = require('../db/mysql');
+
+// log 函数
+function log(level, message, data = {}) {
+  const timestamp = new Date().toISOString();
+  console.log(`[${timestamp}] [${level}] ${message}`, data);
+}
 
 /**
  * 设置或更新预算
@@ -16,7 +22,7 @@ async function setBudget(data) {
 
   try {
     // 检查是否已存在
-    const existing = await query(
+    const existing = await db.query(
       'SELECT * FROM budget_settings WHERE config_name = ?',
       [data.config_name]
     );
@@ -69,7 +75,7 @@ async function setBudget(data) {
       updates.push('updated_at = CURRENT_TIMESTAMP');
       values.push(data.config_name);
 
-      await run(`
+      await db.execute(`
         UPDATE budget_settings
         SET ${updates.join(', ')}
         WHERE config_name = ?
@@ -110,7 +116,7 @@ async function setBudget(data) {
         };
       }
 
-      const result = await run(`
+      const result = await db.execute(`
         INSERT INTO budget_settings (config_name, period, token_limit, cost_limit, alert_threshold, is_enabled)
         VALUES (?, ?, ?, ?, ?, ?)
       `, [
@@ -144,7 +150,7 @@ async function setBudget(data) {
  * @returns {object|null} 预算设置
  */
 async function getBudget(configName) {
-  const budgets = await query(
+  const budgets = await db.query(
     'SELECT * FROM budget_settings WHERE config_name = ?',
     [configName]
   );
@@ -167,7 +173,7 @@ async function getBudget(configName) {
  * @returns {array} 预算设置列表
  */
 async function getAllBudgets() {
-  const budgets = await query('SELECT * FROM budget_settings');
+  const budgets = await db.query('SELECT * FROM budget_settings');
 
   return budgets.map(b => ({
     ...b,
@@ -210,7 +216,7 @@ async function checkBudget(configName) {
   }
 
   // 获取周期内的使用数据
-  const usage = await query(`
+  const usage = await db.query(`
     SELECT
       SUM(total_tokens) as total_tokens,
       SUM(estimated_cost) as total_cost
@@ -292,7 +298,7 @@ async function checkBudget(configName) {
  */
 async function deleteBudget(configName) {
   try {
-    await run('DELETE FROM budget_settings WHERE config_name = ?', [configName]);
+    await db.execute('DELETE FROM budget_settings WHERE config_name = ?', [configName]);
     log('INFO', 'Budget deleted', { config_name: configName });
     return {
       success: true
