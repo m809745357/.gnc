@@ -121,11 +121,14 @@ if (-not $transcriptPath -or -not (Test-Path $transcriptPath)) {
 
 # 检查文件更新
 $fileInfo = Get-Item $transcriptPath
-$sessionKey = $SessionId ?? $transcriptPath
+$sessionKey = if ($SessionId) { $SessionId } else { $transcriptPath }
 $lastProcessed = $state.$sessionKey
 
-if ($lastProcessed -and $fileInfo.LastWriteTime -le $lastProcessed.LastWrite) {
-    return  # 无新内容
+if ($lastProcessed) {
+    $lastWriteTime = [DateTime]::Parse($lastProcessed.LastWrite)
+    if ($fileInfo.LastWriteTime -le $lastWriteTime) {
+        return  # 无新内容
+    }
 }
 
 # 读取新增内容
@@ -139,12 +142,17 @@ foreach ($line in $newLines) {
 
         if ($msg.type -eq 'assistant' -and $msg.message.usage) {
             # 提取 workspace_id（从路径）
+            # 路径格式：.claude/projects/<workspace-id>/<session-id>.jsonl
             $workspaceId = Split-Path (Split-Path $transcriptPath -Parent) -Leaf
+
+            # config_name：transcript 中没有此字段，使用默认值
+            # 后续可考虑：从环境变量、配置文件或 workspace 推断
+            $configName = "default"
 
             # 构建请求数据（符合 API 契约）
             $requestData = @{
                 workspace_id = $workspaceId
-                config_name = $msg.config_name ?? "default"  # 或从消息中提取
+                config_name = $configName
                 model_name = $msg.message.model
                 event_type = "response"
                 session_id = $msg.sessionId
@@ -258,44 +266,51 @@ function Read-NewLines {
 - `total_tokens` - 总 token 数
 - `estimated_cost` - 预估成本
 
-### WebSocket 广播实现
+### WebSocket 广播实现（需新增）
+
+当前 `stats.js` 中的 `/api/stats/record` 端点没有 WebSocket 广播功能。需要添加：
 
 ```javascript
 // web/server/src/routes/stats.js
 
 const { getWss } = require('../utils/websocket');
 
-router.post('/record', async (req, res) => {
-  const result = await recordTokenUsage(req.body);
+// 修改现有的 POST /api/stats/record 端点
+router.post('/stats/record', async (req, res) => {
+  try {
+    const result = await StatsService.recordTokenUsage(req.body);
 
-  if (result.success) {
-    // WebSocket 广播
-    const { wss } = getWss();
-    if (wss) {
-      const broadcast = {
-        type: 'token-update',
-        data: {
-          session_id: req.body.session_id,
-          model_name: req.body.model_name,
-          tokens: {
-            input: req.body.input_tokens,
-            output: req.body.output_tokens,
-            total: req.body.total_tokens
-          },
-          timestamp: new Date().toISOString()
-        }
-      };
+    if (result.success) {
+      // 新增：WebSocket 广播
+      const { wss } = getWss();
+      if (wss && wss.clients.size > 0) {
+        const broadcast = {
+          type: 'token-update',
+          data: {
+            session_id: req.body.session_id,
+            model_name: req.body.model_name,
+            tokens: {
+              input: req.body.input_tokens,
+              output: req.body.output_tokens,
+              total: req.body.total_tokens
+            },
+            timestamp: new Date().toISOString()
+          }
+        };
 
-      wss.clients.forEach(client => {
-        if (client.readyState === WebSocket.OPEN) {
-          client.send(JSON.stringify(broadcast));
-        }
-      });
+        wss.clients.forEach(client => {
+          if (client.readyState === WebSocket.OPEN) {
+            client.send(JSON.stringify(broadcast));
+          }
+        });
+      }
+
+      res.status(201).json(result);
+    } else {
+      res.status(400).json(result);
     }
-
-    res.json({ success: true });
-  } else {
-    res.status(400).json(result);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
 });
 ```
