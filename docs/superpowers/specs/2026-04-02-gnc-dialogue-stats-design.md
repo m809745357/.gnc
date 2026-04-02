@@ -16,32 +16,33 @@
 │   ├── server/
 │   │   └── src/
 │   │       ├── routes/
-│   │       │   └── stats.js        # 新增：统计 API
+│   │       │   └── dialogue-stats.js  # 新增：对话统计 API
 │   │       ├── services/
-│   │       │   └── dialogueDB.js   # 新增：数据库操作
+│   │       │   ├── dialogueDB.js      # 新增：数据库操作
+│   │       │   └── sqlite.js          # 现有：sql.js 封装
 │   │       └── utils/
-│   │           └── textAnalyzer.js # 新增：文本分析
+│   │           └── textAnalyzer.js    # 新增：文本分析
 │   └── client/
 │       └── src/
 │           ├── views/
-│           │   └── DialogueStats.vue  # 新增：统计页面
+│           │   └── DialogueStats.vue  # 新增：对话统计页面
 │           ├── components/
 │           │   ├── WordCloud.vue      # 新增：词云组件
 │           │   ├── TrendChart.vue     # 新增：趋势图组件
 │           │   └── FreqRanking.vue    # 新增：排行榜组件
 │           └── api/
-│               └── stats.js           # 新增：API 调用
+│               └── dialogueStats.js   # 新增：API 调用
 ```
 
 ## 核心组件职责
 
 | 组件 | 职责 |
 |------|------|
-| **dialogue-tracker-hook.ps1** | 监听用户输入，调用文本分析服务，写入数据库 |
-| **textAnalyzer.js** | 中文分词、关键词提取、指令识别 |
-| **dialogueDB.js** | SQLite 增删查改操作 |
-| **stats.js (API)** | 提供统计数据接口 |
-| **DialogueStats.vue** | 统计页面主容器 |
+| **dialogue-tracker-hook.ps1** | 监听用户输入，发送原始内容到后端 API |
+| **textAnalyzer.js** | 中文分词、关键词提取、指令识别（后端执行） |
+| **dialogueDB.js** | 基于 sql.js 的数据库操作，复用现有架构 |
+| **dialogue-stats.js (API)** | 提供对话统计数据接口 |
+| **DialogueStats.vue** | 对话统计页面主容器 |
 | **WordCloud.vue** | 词云可视化（使用 wordcloud2.js） |
 | **TrendChart.vue** | 时间趋势图（使用 ECharts） |
 | **FreqRanking.vue** | 频率排行榜列表 |
@@ -53,19 +54,33 @@
 ```
 ┌─────────────────┐     hooks     ┌──────────────────┐
 │  Claude Code    │  ──────────>  │  Dialogue Hook   │
-│  用户输入        │               │  (捕获+分析)      │
+│  用户输入        │               │  (捕获输入)       │
 └─────────────────┘               └────────┬─────────┘
+                                           │ HTTP POST
+                                           ▼
+                                  ┌──────────────────┐
+                                  │  Express 后端    │
+                                  │  /api/dialogue-  │
+                                  │  stats/track     │
+                                  └────────┬─────────┘
+                                           │
+                                           ▼
+                                  ┌──────────────────┐
+                                  │  Text Analyzer   │
+                                  │  (分词+关键词)    │
+                                  └────────┬─────────┘
                                            │
                                            ▼
                                   ┌──────────────────┐
                                   │  SQLite 数据库    │
-                                  │  dialogue.db     │
+                                  │  (sql.js)        │
                                   └────────┬─────────┘
                                            │
                                            ▼
 ┌─────────────────┐     API      ┌──────────────────┐
 │  Vue 前端       │  <─────────  │  Express 后端    │
-│  对话统计页面   │               │  /api/stats/*    │
+│  /dialogue-stats│               │  /api/dialogue-  │
+│                 │               │  stats/*         │
 └─────────────────┘               └──────────────────┘
 ```
 
@@ -79,7 +94,10 @@ CREATE TABLE dialogues (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   content TEXT NOT NULL,
   timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-  workspace TEXT
+  workspace TEXT,
+  workspace_id TEXT,
+  session_id TEXT,
+  config_name TEXT
 );
 
 -- 词语频率表
@@ -114,21 +132,23 @@ CREATE TABLE commands (
 
 ### 路由前缀
 
-所有统计 API 使用 `/api/stats` 前缀。
+所有对话统计 API 使用 `/api/dialogue-stats` 前缀，避免与现有的 Token 统计 API (`/api/stats`) 冲突。
 
 ### 接口列表
 
 | 方法 | 路径 | 说明 | 成功响应 |
 |------|------|------|----------|
-| `POST` | `/api/stats/track` | 记录对话 | `200: {success: true}` |
-| `GET` | `/api/stats/words` | 获取词云数据 | `200: {words: [{text, value}]}` |
-| `GET` | `/api/stats/trend` | 获取趋势数据 | `200: {dates: [], series: []}` |
-| `GET` | `/api/stats/summary` | 获取统计概览 | `200: {totalDialogues, uniqueWords}` |
+| `POST` | `/api/dialogue-stats/track` | 记录对话（原始内容，后端分析） | `200: {success: true}` |
+| `GET` | `/api/dialogue-stats/words` | 获取词云数据 | `200: {words: [{text, value}]}` |
+| `GET` | `/api/dialogue-stats/trend` | 获取趋势数据 | `200: {dates: [], series: []}` |
+| `GET` | `/api/dialogue-stats/summary` | 获取统计概览 | `200: {totalDialogues, uniqueWords}` |
+| `DELETE` | `/api/dialogue-stats/clear` | 清空历史数据 | `200: {success: true}` |
+| `GET` | `/api/dialogue-stats/export` | 导出统计数据（JSON） | `200: {...}` |
 
 ### 响应示例
 
 ```json
-// GET /api/stats/words
+// GET /api/dialogue-stats/words
 {
   "words": [
     {"text": "配置", "value": 156},
@@ -137,7 +157,7 @@ CREATE TABLE commands (
   ]
 }
 
-// GET /api/stats/trend?days=7
+// GET /api/dialogue-stats/trend?days=7
 {
   "dates": ["2026-03-27", "2026-03-28", ...],
   "series": [
@@ -163,7 +183,9 @@ CREATE TABLE commands (
 
 ### dialogue-tracker-hook.ps1
 
-基于现有 `notify-hook.ps1` 的模式，监听 `preUserPromptHook` 事件：
+基于现有 `notify-hook.ps1` 的模式，监听 `preUserPromptHook` 事件。
+
+**职责：** 仅捕获用户输入并发送到后端 API，不进行任何文本分析。
 
 ```powershell
 # 从 stdin 读取 hook 数据
@@ -173,15 +195,18 @@ $hookData = $stdinInput | ConvertFrom-Json
 # 捕获用户输入内容
 $userInput = $hookData.message_content
 $timestamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'
+$workspace = $hookData.cwd
 
-# 调用 API 存储数据
+# 调用后端 API（文本分析在后端执行）
 $payload = @{
     content = $userInput
     timestamp = $timestamp
-    workspace = $Workspace
+    workspace = $workspace
+    session_id = $hookData.session_id
+    config_name = $env:GNC_CONFIG_NAME
 } | ConvertTo-Json -Compress
 
-Invoke-RestMethod -Uri "http://localhost:3000/api/stats/track" `
+Invoke-RestMethod -Uri "http://localhost:3000/api/dialogue-stats/track" `
     -Method POST -Body $payload `
     -ContentType 'application/json' -TimeoutSec 1 `
     -ErrorAction SilentlyContinue | Out-Null
@@ -199,13 +224,48 @@ Invoke-RestMethod -Uri "http://localhost:3000/api/stats/track" `
 }
 ```
 
+### 后端分析逻辑
+
+Hook 发送原始内容到后端后，后端执行文本分析：
+
+```javascript
+// web/server/src/routes/dialogue-stats.js
+router.post('/track', async (req, res) => {
+  try {
+    const { content, timestamp, workspace, session_id, config_name } = req.body;
+
+    // 文本分析（在后端执行）
+    const words = analyzer.tokenize(content);
+    const keywords = analyzer.extractKeywords(content);
+    const commands = analyzer.extractCommands(content);
+
+    // 存储到数据库
+    dialogueDB.insertDialogue({
+      content,
+      timestamp,
+      workspace,
+      workspace_id: workspace,
+      session_id,
+      config_name,
+      words,
+      keywords,
+      commands
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+```
+
 ## 前端页面设计
 
 ### 页面布局
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│  Header: GNC 配置管理    [配置管理] [对话统计]          │
+│  Header: GNC 配置管理    [配置管理] [对话统计] [Token统计] │
 ├─────────────────────────────────────────────────────────┤
 │                                                         │
 │  ┌─────────────────────────────────────────────────┐   │
@@ -233,7 +293,7 @@ const routes = [
   { path: '/', redirect: '/configs' },
   { path: '/configs', component: ConfigList },
   { path: '/configs/:name', component: ConfigDetail },
-  { path: '/stats', component: DialogueStats }
+  { path: '/dialogue-stats', component: DialogueStats }  // 避免与 /stats (Token统计) 冲突
 ];
 ```
 
@@ -245,7 +305,7 @@ const routes = [
 
 | 层级 | 技术 | 说明 |
 |------|------|------|
-| 数据库 | better-sqlite3 | 同步 API，性能优秀 |
+| 数据库 | sql.js | 复用现有 `web/server/src/db/sqlite.js` 架构 |
 | 中文分词 | nodejieba | 结巴分词 Node.js 版 |
 | 词云可视化 | wordcloud2.js | 轻量级词云库 |
 | 图表 | ECharts | 百度开源图表库 |
@@ -264,12 +324,42 @@ const routes = [
 
 ### 数据库事务
 
-使用 `better-sqlite3` 的事务机制确保数据一致性：
+使用 `sql.js` 的数据库操作，注意需要在修改后手动保存：
 
 ```javascript
-const insert = this.db.transaction((content, words, keywords, commands) => {
-  // 原子操作：插入对话 + 更新频率 + 插入关键词 + 更新指令
-});
+// web/server/src/services/dialogueDB.js
+class DialogueDB {
+  constructor(dbPath) {
+    this.dbPath = dbPath;
+    this.db = null;
+  }
+
+  async init() {
+    const SQL = await initSqlJs();
+
+    // 读取现有数据库或创建新的
+    try {
+      const buffer = fs.readFileSync(this.dbPath);
+      this.db = new SQL.Database(buffer);
+    } catch {
+      this.db = new SQL.Database();
+      this.createTables();
+    }
+  }
+
+  insertDialogue(data) {
+    // 执行数据库操作
+    // ...
+
+    // 手动保存到磁盘
+    this.save();
+  }
+
+  save() {
+    const data = this.db.export();
+    fs.writeFileSync(this.dbPath, data);
+  }
+}
 ```
 
 ## 部署步骤
@@ -277,7 +367,7 @@ const insert = this.db.transaction((content, words, keywords, commands) => {
 1. **安装依赖**
    ```bash
    cd ~/.gnc/web/server
-   npm install better-sqlite3 nodejieba
+   npm install nodejieba  # sql.js 已在现有项目中
    cd ../client
    npm install echarts wordcloud2.js
    ```
