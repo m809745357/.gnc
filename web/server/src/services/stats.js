@@ -1,5 +1,11 @@
-const { query, run, log } = require('../db/sqlite');
+const db = require('../db/mysql');
 const { format, startOfDay, startOfWeek, startOfMonth } = require('date-fns');
+
+// log 函数
+function log(level, message, data = {}) {
+  const timestamp = new Date().toISOString();
+  console.log(`[${timestamp}] [${level}] ${message}`, data);
+}
 
 /**
  * 记录 token 使用数据
@@ -30,7 +36,7 @@ async function recordTokenUsage(data) {
 
   try {
     // 插入原始记录
-    const result = await run(`
+    const result = await db.execute(`
       INSERT INTO token_usage (
         workspace_id, config_name, model_name, session_id,
         input_tokens, output_tokens, total_tokens,
@@ -77,14 +83,14 @@ async function updateDailyStats(configName, totalTokens, estimatedCost, sessionC
   const today = format(new Date(), 'yyyy-MM-dd');
 
   // 尝试更新现有记录
-  const existing = await query(
+  const existing = await db.query(
     'SELECT * FROM daily_stats WHERE date = ? AND config_name = ?',
     [today, configName]
   );
 
   if (existing.length > 0) {
     // 更新
-    await run(`
+    await db.execute(`
       UPDATE daily_stats
       SET total_tokens = total_tokens + ?,
           estimated_cost = estimated_cost + ?,
@@ -93,7 +99,7 @@ async function updateDailyStats(configName, totalTokens, estimatedCost, sessionC
     `, [totalTokens, estimatedCost || 0, sessionCount, today, configName]);
   } else {
     // 插入新记录 - 直接使用值而不是占位符
-    await run(`
+    await db.execute(`
       INSERT INTO daily_stats (date, config_name, total_tokens, estimated_cost, sessions_count)
       VALUES ('${today}', '${configName}', ${totalTokens}, ${estimatedCost || 0}, ${sessionCount})
     `);
@@ -111,7 +117,7 @@ async function getSummary(options = {}) {
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - days);
 
-  const summary = await query(`
+  const summary = await db.query(`
     SELECT
       DATE(timestamp) as date,
       config_name,
@@ -161,7 +167,7 @@ async function getSummaryByConfig(configName, options = {}) {
 
   queryStr += ' ORDER BY date DESC';
 
-  const stats = await query(queryStr, params);
+  const stats = await db.query(queryStr, params);
 
   return {
     config_name: configName,
@@ -185,9 +191,9 @@ async function getTrend(options = {}) {
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - days);
 
-  const dateGroup = granularity === 'daily' ? 'DATE(timestamp)' : "strftime('%Y-%W', timestamp)";
+  const dateGroup = granularity === 'daily' ? 'DATE(timestamp)' : 'DATE_FORMAT(timestamp, "%Y-%u")';
 
-  const result = await query(`
+  const result = await db.query(`
     SELECT
       ${dateGroup} as period,
       SUM(total_tokens) as total_tokens,
@@ -231,7 +237,7 @@ async function getRecords(options = {}) {
   queryStr += ' ORDER BY timestamp DESC LIMIT ? OFFSET ?';
   params.push(limit, offset);
 
-  const records = await query(queryStr, params);
+  const records = await db.query(queryStr, params);
 
   return records;
 }
