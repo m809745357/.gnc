@@ -341,7 +341,7 @@ if ($ConfigName -eq "stop-proxy") {
     Write-Host "Stopping GNC Token Tracking Proxy..." -ForegroundColor Cyan
 
     $found = $false
-    $port = 8080
+    $port = 9001
 
     # 查找代理进程
     $proxyProcesses = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
@@ -435,15 +435,11 @@ if ($configContent.env.ANTHROPIC_BASE_URL) {
         $proxyUrl = "http://localhost:$proxyPort/$ConfigName/$workspaceEncoded/base64/" + $originalUrl
         $configContent.env.ANTHROPIC_BASE_URL = $proxyUrl
 
-        # 写入临时配置文件
-        $tempConfigFile = $configFile -replace '\.json$', '_proxy.json'
+        # 写入临时配置文件到系统临时目录
+        $tempConfigFile = "$env:TEMP\gnc-settings-$PID.json"
         $configContent | ConvertTo-Json -Depth 10 | Set-Content -Path $tempConfigFile -Force
         $configFile = $tempConfigFile
 
-        # 写入临时配置文件
-        $tempConfigFile = $configFile -replace '\.json$', '_proxy.json'
-        $configContent | ConvertTo-Json -Depth 10 | Set-Content -Path $tempConfigFile -Force
-        $configFile = $tempConfigFile
     } else {
         Write-Host "💡 Tip: Run 'gnc start-proxy' to enable token tracking" -ForegroundColor Yellow
     }
@@ -458,7 +454,7 @@ try {
     & claude --settings $configFile @ExtraArgs
 } finally {
     # 删除临时配置文件
-    $tempConfigFile = "$GNC_CONFIGS_DIR${ConfigName}_proxy.json"
+    $tempConfigFile = "$env:TEMP\gnc-settings-$PID.json"
     if (Test-Path $tempConfigFile) {
         Remove-Item $tempConfigFile -Force -ErrorAction SilentlyContinue
     }
