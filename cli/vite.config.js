@@ -18,12 +18,19 @@ export default defineConfig({
       external: [
         'commander',
         'chalk',
+        'protocol-registry',
+        'node-notifier',
+        'play-sound',
         'fs',
         'fs/promises',
         'path',
         'os',
         'child_process',
-        'url'
+        'url',
+        'events',
+        'util',
+        'net',
+        'crypto'
       ],
       output: {
         // 确保 shebang 在第一行

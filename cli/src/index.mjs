@@ -1,8 +1,8 @@
-#!/usr/bin/env node
 // cli/src/index.mjs
 import { Command } from 'commander';
 import { ConfigCommands } from './commands/config.mjs';
 import { WebCommands } from './commands/web.mjs';
+import { ProtocolCommands } from './commands/protocol.mjs';
 import { platform } from './platform/index.mjs';
 import { logger } from './utils/logger.mjs';
 
@@ -15,6 +15,7 @@ program
 
 const configCommands = new ConfigCommands();
 const webCommands = new WebCommands();
+const protocolCommands = new ProtocolCommands();
 
 program
   .argument('[config]', '配置名称，不指定则使用默认配置')
@@ -41,5 +42,40 @@ program
   .description('启动 Web 管理后台')
   .option('-p, --port <number>', '端口号', '3000')
   .action((options) => webCommands.start(options));
+
+// ============ 协议注册命令 ============
+
+program
+  .command('register')
+  .description('注册 gnc:// 协议')
+  .action(async () => {
+    const platformInstance = platform();
+
+    if (!platformInstance.supports('protocol')) {
+      logger.error(`当前平台 (${platformInstance.getName()}) 不支持协议注册`);
+      process.exit(1);
+    }
+
+    await protocolCommands.register();
+  });
+
+program
+  .command('unregister')
+  .description('注销 gnc:// 协议')
+  .action(async () => {
+    const platformInstance = platform();
+
+    if (!platformInstance.supports('protocol')) {
+      logger.error(`当前平台 (${platformInstance.getName()}) 不支持协议注册`);
+      process.exit(1);
+    }
+
+    await protocolCommands.unregister();
+  });
+
+program
+  .command('protocol-status')
+  .description('查看协议注册状态')
+  .action(() => protocolCommands.status());
 
 program.parse();
