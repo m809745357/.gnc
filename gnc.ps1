@@ -308,8 +308,8 @@ if ($ConfigName -eq "start-proxy") {
         exit 1
     }
 
-    # 启动代理
-    $proxyScript = "$env:USERPROFILE\.gnc\scripts\proxy-server.ps1"
+    # 启动代理（异步版本，支持并发请求）
+    $proxyScript = "$env:USERPROFILE\.gnc\scripts\proxy-server-async.ps1"
     if (-not (Test-Path $proxyScript)) {
         Write-Host "Proxy script not found: $proxyScript" -ForegroundColor Red
         exit 1
@@ -384,7 +384,7 @@ $script:ProxyProcess = $null
 $script:OriginalBaseUrl = $null
 
 # 检查代理脚本是否存在
-$proxyScript = "$env:USERPROFILE\.gnc\scripts\proxy-server.ps1"
+$proxyScript = "$env:USERPROFILE\.gnc\scripts\proxy-server-async.ps1"
 
 # 检查端口是否已被占用（常驻代理）
 $portInUse = $false
