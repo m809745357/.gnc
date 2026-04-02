@@ -1,6 +1,11 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 
-export function useWebSocket(onNotification) {
+export function useWebSocket(options = {}) {
+  const {
+    onNotification = null,
+    onTokenUpdate = null
+  } = options;
+
   const ws = ref(null);
   const isConnected = ref(false);
   let reconnectTimer = null;
@@ -26,14 +31,29 @@ export function useWebSocket(onNotification) {
       };
 
       ws.value.onmessage = (event) => {
-        const data = JSON.parse(event.data);
+        try {
+          const data = JSON.parse(event.data);
 
-        // 连接确认消息不触发通知回调
-        if (data.type === 'connected') return;
+          // 连接确认消息
+          if (data.type === 'connected') {
+            console.log('WebSocket 连接确认:', data.message);
+            return;
+          }
 
-        // 调用外部通知处理回调
-        if (onNotification) {
-          onNotification(data);
+          // Token 更新消息
+          if (data.type === 'token-update') {
+            if (onTokenUpdate) {
+              onTokenUpdate(data.data);
+            }
+            return;
+          }
+
+          // 通知消息（兼容旧逻辑）
+          if (onNotification) {
+            onNotification(data);
+          }
+        } catch (err) {
+          console.error('WebSocket 消息解析失败:', err);
         }
       };
 

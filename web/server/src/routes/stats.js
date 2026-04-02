@@ -1,5 +1,6 @@
 const express = require('express');
 const StatsService = require('../services/stats');
+const { getWss } = require('../utils/websocket');
 
 const router = express.Router();
 
@@ -78,6 +79,36 @@ router.post('/stats/record', async (req, res) => {
     const result = await StatsService.recordTokenUsage(req.body);
 
     if (result.success) {
+      // WebSocket 广播 - 实时更新前端
+      const { wss } = getWss();
+      if (wss && wss.clients.size > 0) {
+        const broadcast = {
+          type: 'token-update',
+          data: {
+            session_id: req.body.session_id,
+            workspace_id: req.body.workspace_id,
+            config_name: req.body.config_name,
+            model_name: req.body.model_name,
+            tokens: {
+              input: req.body.input_tokens,
+              output: req.body.output_tokens,
+              total: req.body.total_tokens
+            },
+            timestamp: new Date().toISOString()
+          }
+        };
+
+        wss.clients.forEach(client => {
+          if (client.readyState === 1) { // WebSocket.OPEN
+            try {
+              client.send(JSON.stringify(broadcast));
+            } catch (err) {
+              console.error('WebSocket broadcast error:', err);
+            }
+          }
+        });
+      }
+
       res.status(201).json(result);
     } else {
       res.status(400).json(result);

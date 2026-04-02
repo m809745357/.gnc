@@ -25,6 +25,18 @@
 
           <!-- 操作按钮 -->
           <div class="flex items-center gap-3">
+            <!-- 连接状态指示器 -->
+            <div
+              :class="['flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-mono border transition-all',
+                isConnected
+                  ? 'bg-green-500/10 text-green-400 border-green-500/30'
+                  : 'bg-yellow-500/10 text-yellow-400 border-yellow-500/30']"
+              :title="isConnected ? '实时连接已启用' : '正在重连...'"
+            >
+              <span :class="['w-1.5 h-1.5 rounded-full', isConnected ? 'bg-green-400' : 'bg-yellow-400 animate-pulse']"></span>
+              <span>{{ isConnected ? 'LIVE' : 'RECONNECTING' }}</span>
+            </div>
+
             <button
               @click="refreshData"
               :disabled="loading"
@@ -219,6 +231,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import axios from 'axios'
+import { useWebSocket } from '../composables/useWebSocket'
 
 const API_BASE = '/api'
 
@@ -245,6 +258,42 @@ const records = ref([])
 const currentPage = ref(1)
 const pageSize = 10
 const totalRecords = ref(0)
+
+// WebSocket 实时更新
+const { isConnected } = useWebSocket({
+  onTokenUpdate: (data) => {
+    console.log('实时 token 更新:', data)
+
+    // 避免重复添加（基于 session_id + timestamp）
+    const exists = records.value.some(r =>
+      r.session_id === data.session_id &&
+      new Date(r.recorded_at).getTime() === new Date(data.timestamp).getTime()
+    )
+
+    if (!exists) {
+      // 添加新记录到列表顶部
+      const newRecord = {
+        id: `realtime-${Date.now()}`,
+        session_id: data.session_id,
+        workspace_id: data.workspace_id,
+        config_name: data.config_name,
+        model_name: data.model_name,
+        input_tokens: data.tokens.input,
+        output_tokens: data.tokens.output,
+        total_tokens: data.tokens.total,
+        estimated_cost: 0, // 后端计算
+        recorded_at: data.timestamp
+      }
+
+      records.value.unshift(newRecord)
+      totalRecords.value = records.value.length
+
+      // 更新汇总统计
+      summary.value.total_tokens += data.tokens.total
+      summary.value.sessions = new Set(records.value.map(r => r.session_id)).size
+    }
+  }
+})
 
 // 计算属性
 const totalPages = computed(() => Math.ceil(totalRecords.value / pageSize))

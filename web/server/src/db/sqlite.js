@@ -255,6 +255,34 @@ async function queryAll(sql, params = []) {
   return results;
 }
 
+/**
+ * 插入 Token 使用记录
+ * @param {object} data - Token 数据
+ * @returns {object} 执行结果
+ */
+async function insertTokenUsage(data) {
+  const sql = `
+    INSERT INTO token_usage (
+      workspace_id, config_name, model_name, session_id,
+      input_tokens, output_tokens, total_tokens, estimated_cost, event_type
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `;
+
+  const params = [
+    data.workspace_id || 'unknown',
+    data.config_name || 'default',
+    data.model_name || 'unknown',
+    data.session_id || null,
+    data.input_tokens || 0,
+    data.output_tokens || 0,
+    data.total_tokens || (data.input_tokens || 0) + (data.output_tokens || 0),
+    data.estimated_cost || 0,
+    data.event_type || 'response'
+  ];
+
+  return await run(sql, params);
+}
+
 module.exports = {
   initDB,
   getDB,
@@ -267,5 +295,6 @@ module.exports = {
   query,
   run,
   exec,
-  queryAll
+  queryAll,
+  insertTokenUsage
 };
