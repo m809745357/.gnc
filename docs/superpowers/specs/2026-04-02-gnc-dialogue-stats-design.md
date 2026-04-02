@@ -95,6 +95,12 @@
 在 `web/server/src/db/sqlite.js` 的 `initDB()` 函数中添加以下表：
 
 ```sql
+-- 数据库版本表（用于迁移管理）
+CREATE TABLE IF NOT EXISTS db_version (
+  key TEXT PRIMARY KEY,
+  version INTEGER
+);
+
 -- 对话记录表
 CREATE TABLE IF NOT EXISTS dialogues (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -134,6 +140,31 @@ CREATE TABLE IF NOT EXISTS commands (
 );
 ```
 
+### 数据库版本管理
+
+在 `initDB()` 中检查并更新数据库版本：
+
+```javascript
+// web/server/src/db/sqlite.js
+const DIALOGUE_STATS_VERSION = 1;
+
+function initDB() {
+  // ... 现有初始化代码 ...
+
+  // 检查对话统计表版本
+  const version = db.exec(
+    "SELECT version FROM db_version WHERE key = 'dialogue_stats'"
+  );
+
+  if (!version.length || version[0].values[0][0] < DIALOGUE_STATS_VERSION) {
+    // 创建或更新对话统计表
+    createDialogueStatsTables();
+    // 更新版本
+    db.exec("INSERT OR REPLACE INTO db_version (key, version) VALUES ('dialogue_stats', " + DIALOGUE_STATS_VERSION + ")");
+  }
+}
+```
+
 ## API 设计
 
 ### 路由前缀
@@ -156,20 +187,36 @@ CREATE TABLE IF NOT EXISTS commands (
 ```json
 // GET /api/dialogue-stats/words
 {
-  "words": [
-    {"text": "配置", "value": 156},
-    {"text": "统计", "value": 89},
-    {"text": "分析", "value": 67}
-  ]
+  "success": true,
+  "data": {
+    "words": [
+      {"text": "配置", "value": 156},
+      {"text": "统计", "value": 89},
+      {"text": "分析", "value": 67}
+    ]
+  }
 }
 
 // GET /api/dialogue-stats/trend?days=7
 {
-  "dates": ["2026-03-27", "2026-03-28", ...],
-  "series": [
-    {"name": "配置", "data": [12, 15, 8, ...]},
-    {"name": "统计", "data": [5, 8, 12, ...]}
-  ]
+  "success": true,
+  "data": {
+    "dates": ["2026-03-27", "2026-03-28", ...],
+    "series": [
+      {"name": "配置", "data": [12, 15, 8, ...]},
+      {"name": "统计", "data": [5, 8, 12, ...]}
+    ]
+  }
+}
+
+// POST /api/dialogue-stats/track
+{
+  "success": true,
+  "data": {
+    "id": 1234,
+    "wordsProcessed": 5,
+    "keywordsExtracted": 3
+  }
 }
 ```
 
@@ -179,6 +226,7 @@ CREATE TABLE IF NOT EXISTS commands (
 
 ```json
 {
+  "success": false,
   "error": "错误描述信息",
   "code": "ERROR_CODE"
 }
@@ -346,8 +394,31 @@ const routes = [
 
 - 使用 `ErrorAction SilentlyContinue` 静默失败
 - 失败时记录日志到 `~/.gnc/logs/dialogue-stats-errors.log`
-- 设置 1 秒超时，避免阻塞
+- 设置 3 秒超时，避免阻塞（适度延长以应对网络波动）
 - API 服务器未启动时，静默失败（不阻塞用户操作）
+
+### 降级策略
+
+当 API 服务器不可用时，Hook 将数据临时保存到本地队列：
+
+```powershell
+# dialogue-tracker-hook.ps1
+try {
+    Invoke-RestMethod -Uri $apiUrl -Method POST -Body $payload `
+        -ContentType 'application/json' -TimeoutSec 3 `
+        -ErrorAction Stop
+} catch {
+    # API 失败，写入本地队列
+    $queuePath = "$env:USERPROFILE\.gnc\data\dialogue-queue.json"
+    $queue = if (Test-Path $queuePath) {
+        Get-Content $queuePath | ConvertFrom-Json
+    } else { @() }
+    $queue += $payload
+    $queue | ConvertTo-Json -Depth 10 | Set-Content $queuePath
+}
+```
+
+服务器恢复后，后端定期检查并处理队列中的数据。
 
 ### 数据库事务
 
@@ -472,3 +543,52 @@ describe('Dialogue Stats API', () => {
 - **隐私**：数据仅在本地存储，不上传外部服务
 - **兼容性**：仅支持 Windows（PowerShell Hook）
 - **服务依赖**：需要 Web 服务器运行才能记录数据
+- **数据保留**：默认保留最近 90 天的数据，超过期限的自动清理
+
+## 数据管理策略
+
+### 数据保留策略
+
+- **默认保留期**：90 天
+- **自动清理**：每天凌晨 3 点清理过期数据
+- **手动清理**：提供 `DELETE /api/dialogue-stats/clear` 接口
+
+### 清理实现
+
+```javascript
+// web/server/src/services/dialogueDB.js
+class DialogueDB {
+  cleanOldData(days = 90) {
+    const cutoffDate = Date.now() - (days * 24 * 60 * 60 * 1000);
+
+    this.db.run(`
+      DELETE FROM dialogues
+      WHERE timestamp < ${cutoffDate}
+    `);
+
+    // 清理孤立的关键词记录
+    this.db.run(`
+      DELETE FROM keywords
+      WHERE dialogue_id NOT IN (SELECT id FROM dialogues)
+    `);
+
+    this.save();
+  }
+}
+```
+
+## 安全性说明
+
+### 安全边界
+
+本功能仅适用于本地开发环境，存在以下安全限制：
+
+- **无认证机制**：API 未实现身份验证，任何能访问 `localhost:3000` 的主体都可操作数据
+- **仅监听 localhost**：服务仅绑定 `127.0.0.1`，不对外暴露
+- **数据敏感性**：用户输入可能包含敏感信息（API 密钥、密码等），需注意数据保护
+
+### 安全建议
+
+1. **防火墙配置**：确保端口 3000 不对外网开放
+2. **定期备份**：定期备份 `stats.db` 数据库文件
+3. **敏感信息过滤**：考虑在 Hook 中过滤常见敏感信息（如 `sk-` 开头的 API 密钥）
