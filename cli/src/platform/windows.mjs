@@ -1,7 +1,7 @@
 // cli/src/platform/windows.mjs
 import { BasePlatform } from './base.mjs';
 import path from 'path';
-import { register as registerProtocol } from 'protocol-registry';
+import { execSync } from 'child_process';
 import notifier from 'node-notifier';
 import player from 'play-sound';
 
@@ -35,13 +35,28 @@ export class WindowsPlatform extends BasePlatform {
   // ============ 协议注册 ============
 
   async registerProtocol({ handlerPath }) {
+    const { execSync } = await import('child_process');
+
     try {
-      await registerProtocol({
-        protocol: 'gnc',
-        command: `node "${handlerPath}" "%1"`,
-        terminal: false,
-        icon: null
-      });
+      // 使用 PowerShell 注册 URL 协议
+      // 创建注册表项
+      const commands = [
+        // 创建根项
+        `New-Item -Path 'HKCU:\\Software\\Classes\\gnc' -Force -ErrorAction Stop | Out-Null`,
+        `Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\gnc' -Name '(Default)' -Value 'URL:gnc Protocol' -Force -ErrorAction Stop`,
+        `Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\gnc' -Name 'URL Protocol' -Value '' -Force -ErrorAction Stop`,
+        // 创建图标项
+        `New-Item -Path 'HKCU:\\Software\\Classes\\gnc\\DefaultIcon' -Force -ErrorAction Stop | Out-Null`,
+        `Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\gnc\\DefaultIcon' -Name '(Default)' -Value '${process.execPath}' -Force -ErrorAction Stop`,
+        // 创建命令项
+        `New-Item -Path 'HKCU:\\Software\\Classes\\gnc\\shell\\open\\command' -Force -ErrorAction Stop | Out-Null`,
+        `Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\gnc\\shell\\open\\command' -Name '(Default)' -Value 'node "${handlerPath}" "%1"' -Force -ErrorAction Stop`
+      ];
+
+      for (const cmd of commands) {
+        execSync(`powershell -Command "${cmd}"`, { stdio: 'ignore' });
+      }
+
       this._protocolRegistered = true;
       return true;
     } catch (error) {
@@ -51,23 +66,31 @@ export class WindowsPlatform extends BasePlatform {
   }
 
   async unregisterProtocol() {
-    // protocol-registry 不提供注销功能
-    // Windows 需要手动删除注册表项
-    const { execSync } = await import('child_process');
+    // 使用 PowerShell 删除注册表项
     try {
       execSync(
-        'reg delete "HKEY_CURRENT_USER\\Software\\Classes\\gnc" /f',
+        'powershell -Command "if (Test-Path \'HKCU:\\Software\\Classes\\gnc\') { Remove-Item -Path \'HKCU:\\Software\\Classes\\gnc\' -Recurse -Force }"',
         { stdio: 'ignore' }
       );
       this._protocolRegistered = false;
       return true;
     } catch {
-      return false;
+      // 即使出错也清除标志
+      this._protocolRegistered = false;
+      return true;
     }
   }
 
   isProtocolRegistered() {
-    return this._protocolRegistered || false;
+    try {
+      const result = execSync(
+        'powershell -Command "Test-Path \'HKCU:\\Software\\Classes\\gnc\'"',
+        { encoding: 'utf-8', stdio: 'pipe' }
+      );
+      return result.trim() === 'True';
+    } catch {
+      return false;
+    }
   }
 
   // ============ 系统通知 ============

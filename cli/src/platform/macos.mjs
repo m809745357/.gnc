@@ -42,8 +42,7 @@ export class MacOSPlatform extends BasePlatform {
       await registerProtocol({
         protocol: 'gnc',
         command: `node "${handlerPath}" "%u"`,
-        terminal: false,
-        icon: null
+        terminal: false
       });
       this._protocolRegistered = true;
       return true;

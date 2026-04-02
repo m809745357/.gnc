@@ -3,9 +3,12 @@ import { WindowsPlatform } from './windows.mjs';
 import { LinuxPlatform } from './linux.mjs';
 import { MacOSPlatform } from './macos.mjs';
 
+// 单例实例
+let platformInstance = null;
+
 export function createPlatform() {
-  const platform = process.platform;
-  switch (platform) {
+  const platformType = process.platform;
+  switch (platformType) {
     case 'win32':
       return new WindowsPlatform();
     case 'darwin':
@@ -15,4 +18,10 @@ export function createPlatform() {
   }
 }
 
-export const platform = createPlatform();
+// 获取平台单例
+export function platform() {
+  if (!platformInstance) {
+    platformInstance = createPlatform();
+  }
+  return platformInstance;
+}

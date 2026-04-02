@@ -6,8 +6,8 @@ import { ensureDir } from '../utils/path.mjs';
 
 export class ConfigStore {
   constructor() {
-    this.configsDir = join(platform.getConfigDir(), 'configs');
-    this.defaultFile = join(platform.getConfigDir(), 'default');
+    this.configsDir = join(platform().getConfigDir(), 'configs');
+    this.defaultFile = join(platform().getConfigDir(), 'default');
   }
 
   async getAll() {

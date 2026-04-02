@@ -8,8 +8,8 @@ import { logger } from '../utils/logger.mjs';
 
 export class WebCommands {
   constructor() {
-    this.webDir = join(platform.getConfigDir(), 'web/server');
-    this.clientDistDir = join(platform.getConfigDir(), 'web/client/dist');
+    this.webDir = join(platform().getConfigDir(), 'web/server');
+    this.clientDistDir = join(platform().getConfigDir(), 'web/client/dist');
   }
 
   async start(options = {}) {
@@ -30,7 +30,7 @@ export class WebCommands {
       }
     }
 
-    const protocolRegistered = platform.isProtocolRegistered();
+    const protocolRegistered = platform().isProtocolRegistered();
     if (!protocolRegistered) {
       console.log(chalk.yellow('\n[提示] 首次使用"在终端中打开"功能需要注册协议'));
       console.log(chalk.yellow('   请运行: gnc register\n'));
@@ -62,7 +62,7 @@ export class WebCommands {
   }
 
   async buildClient() {
-    const clientDir = join(platform.getConfigDir(), 'web/client');
+    const clientDir = join(platform().getConfigDir(), 'web/client');
 
     return new Promise((resolve) => {
       const buildProcess = spawn('pnpm', ['run', 'build'], {
