@@ -10,7 +10,7 @@ const path = require('path');
  */
 async function query(sql, params = []) {
   const pool = getPool();
-  const [rows] = await pool.promise().query(sql, params);
+  const [rows] = await pool.query(sql, params);
   return rows;
 }
 
@@ -38,7 +38,7 @@ async function insert(table, data) {
 
   const sql = `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${placeholders})`;
   const pool = getPool();
-  const [result] = await pool.promise().query(sql, values);
+  const [result] = await pool.query(sql, values);
   return result.insertId;
 }
 
@@ -56,7 +56,7 @@ async function update(table, data, where) {
 
   const sql = `UPDATE ${table} SET ${setClause} WHERE ${whereClause}`;
   const pool = getPool();
-  const [result] = await pool.promise().query(sql, values);
+  const [result] = await pool.query(sql, values);
   return result.affectedRows;
 }
 
@@ -72,7 +72,7 @@ async function deleteFrom(table, where) {
 
   const sql = `DELETE FROM ${table} WHERE ${whereClause}`;
   const pool = getPool();
-  const [result] = await pool.promise().query(sql, values);
+  const [result] = await pool.query(sql, values);
   return result.affectedRows;
 }
 
@@ -84,7 +84,7 @@ async function deleteFrom(table, where) {
  */
 async function execute(sql, params = []) {
   const pool = getPool();
-  const [result] = await pool.promise().query(sql, params);
+  const [result] = await pool.query(sql, params);
   return result;
 }
 
@@ -95,7 +95,7 @@ async function execute(sql, params = []) {
  */
 async function transaction(callback) {
   const pool = getPool();
-  const conn = await pool.promise().getConnection();
+  const conn = await pool.getConnection();
 
   try {
     await conn.beginTransaction();
@@ -116,7 +116,7 @@ async function transaction(callback) {
  */
 async function getInfo() {
   const pool = getPool();
-  const [rows] = await pool.promise().query('SELECT VERSION() as version');
+  const [rows] = await pool.query('SELECT VERSION() as version');
   return {
     version: rows[0].version,
     pool: {
