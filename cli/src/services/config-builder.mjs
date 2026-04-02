@@ -7,25 +7,45 @@ export class ConfigBuilder {
     const configDir = platform().getConfigDir();
     const nodePath = platform().getNodePath();
 
+    // 使用 JSON.stringify 自动转义特殊字符
+    const escapedConfigDir = JSON.stringify(configDir).slice(1, -1);
+    const escapedNodePath = JSON.stringify(nodePath).slice(1, -1);
+
     return {
-      '{{GNC_HOOK_NOTIFY}}': `powershell -ExecutionPolicy Bypass -File "${configDir}/scripts/notify-hook.ps1" -Workspace {{cwd}}`,
-      '{{GNC_HUD_COMMAND}}': `"${nodePath}" "${configDir}/plugins/cache/claude-hud/claude-hud/0.0.7/dist/index.js"`
+      '{{GNC_HOOK_NOTIFY}}': `powershell -ExecutionPolicy Bypass -File "${escapedConfigDir}/scripts/notify-hook.ps1" -Workspace {{cwd}}`,
+      '{{GNC_HUD_COMMAND}}': `"${escapedNodePath}" "${escapedConfigDir}/plugins/cache/claude-hud/claude-hud/0.0.7/dist/index.js"`
     };
   }
 
   static replacePlaceholders(config, replacements) {
-    const configStr = JSON.stringify(config);
-    let replaced = configStr;
+    // 深拷贝配置对象
+    const configCopy = JSON.parse(JSON.stringify(config));
 
-    for (const [placeholder, value] of Object.entries(replacements)) {
-      replaced = replaced.replaceAll(placeholder, value);
+    // 递归替换对象中的占位符
+    function replaceInObject(obj) {
+      if (typeof obj === 'string') {
+        let result = obj;
+        for (const [placeholder, value] of Object.entries(replacements)) {
+          result = result.replaceAll(placeholder, value);
+        }
+        return result;
+      } else if (Array.isArray(obj)) {
+        return obj.map(replaceInObject);
+      } else if (obj !== null && typeof obj === 'object') {
+        const result = {};
+        for (const [key, value] of Object.entries(obj)) {
+          result[key] = replaceInObject(value);
+        }
+        return result;
+      }
+      return obj;
     }
 
-    return JSON.parse(replaced);
+    return replaceInObject(configCopy);
   }
 
   static buildConfig(dbConfig) {
-    const config = JSON.parse(JSON.stringify(BASE_CONFIG_TEMPLATE));
+    let config = JSON.parse(JSON.stringify(BASE_CONFIG_TEMPLATE));
 
     // 合并环境变量
     config.env = {
