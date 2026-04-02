@@ -1,79 +1,103 @@
+# GNC Notification Hook
+# 接收 Claude Code 通知事件并发送到 GNC API
+
 param(
-    [Parameter(Mandatory=$true)]
-    [string]$Event,
-
+    # Workspace path with default fallback
+    # All other data comes from stdin JSON (hook_event_name, message, etc.)
     [Parameter(Mandatory=$false)]
-    [string]$Workspace = (Get-Location).Path,
-
-    [string]$Message,
-
-    # Token usage tracking parameters
-    [string]$ConfigName,
-    [string]$ModelName,
-    [int]$InputTokens = 0,
-    [int]$OutputTokens = 0,
-    [int]$TotalTokens = 0,
-    [double]$EstimatedCost = 0.0,
-    [string]$SessionId
+    [string]$Workspace = (Get-Location).Path
 )
 
-# Notification type default message mapping
-$defaultMessages = @{
-    'user-prompt-submit' = 'Message sent, waiting for response'
-    'tool-use-start'     = 'Tool execution started'
-    'tool-use-end'       = 'Tool execution completed'
-    'notification'       = 'Notification received'
-    'stop'               = 'Task completed'
-    'session_start'      = 'Session started'
-    'session_end'        = 'Session ended'
+# =============================================================================
+# Configuration
+# =============================================================================
+$hookTimestamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'
+$logFile = "$env:USERPROFILE\.gnc\logs\hook-debug.log"
+$apiBaseUrl = "http://localhost:3000"
+
+# =============================================================================
+# Helper Functions
+# =============================================================================
+
+function Write-DebugLog {
+    param([string]$Message)
+    $logEntry = "[$hookTimestamp] [$Event] $Message"
+    Write-Host $logEntry
+    Add-Content -Path $logFile -Value $logEntry -ErrorAction SilentlyContinue
 }
 
-# Build notification data
+# =============================================================================
+# Read stdin JSON (Notification hook input)
+# =============================================================================
+$Event = $null
+$Message = $null
+$script:HookData = $null
+
+try {
+    $stdinInput = [Console]::In.ReadToEnd()
+    if ($stdinInput -and $stdinInput.Trim()) {
+        $script:HookData = $stdinInput | ConvertFrom-Json
+
+        # Extract basic fields from stdin JSON
+        if ($script:HookData.hook_event_name) {
+            $Event = $script:HookData.hook_event_name
+        }
+        if ($script:HookData.message) {
+            $Message = $script:HookData.message
+        }
+        if ($script:HookData.cwd) {
+            $Workspace = $script:HookData.cwd
+        }
+    }
+} catch {
+    # Silently continue if stdin read fails (backward compatibility)
+}
+
+# =============================================================================
+# Main Execution
+# =============================================================================
+
+Write-DebugLog "=== Hook Started ==="
+Write-DebugLog "Workspace: $Workspace"
+Write-DebugLog "Event: $Event"
+
+# Default messages for common events
+$defaultMessages = @{
+    'Notification'       = 'Notification received'
+    'Stop'               = 'Task completed'
+    'user-prompt-submit' = 'Message sent'
+    'tool-use-start'     = 'Tool execution started'
+    'tool-use-end'       = 'Tool execution completed'
+}
+
+# Build notification payload
+$notificationMessage = if ($Message) {
+    $Message
+} elseif ($Event -and $defaultMessages.ContainsKey($Event)) {
+    $defaultMessages[$Event]
+} else {
+    if ($Event) { $Event } else { 'Notification' }
+}
+
 $notification = @{
     type = $Event
     workspace = $Workspace
     timestamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
-    message = if ($Message) { $Message } elseif ($defaultMessages[$Event]) { $defaultMessages[$Event] } else { $Event }
+    message = $notificationMessage
 }
 
-# Send to GNC Server
+# Send notification to GNC API
 try {
     $jsonBody = $notification | ConvertTo-Json -Compress
-    Write-Host "Sending notification: $jsonBody" -ForegroundColor Cyan
-    $response = Invoke-RestMethod -Uri 'http://localhost:3000/api/notifications' -Method POST -Body $jsonBody -ContentType 'application/json' -ErrorAction Stop
-    Write-Host "Notification sent successfully!" -ForegroundColor Green
+    $response = Invoke-RestMethod -Uri "$apiBaseUrl/api/notifications" `
+        -Method POST `
+        -Body $jsonBody `
+        -ContentType 'application/json' `
+        -ErrorAction Stop
+
+    Write-DebugLog "Notification sent successfully"
 } catch {
-    # Show error for debugging
-    Write-Host "Notification failed: $_" -ForegroundColor Red
-    Write-Host "Error details: $($_.Exception.Message)" -ForegroundColor Red
+    Write-DebugLog "Notification failed: $($_.Exception.Message)"
 }
 
-# Record token usage for session events
-if ($Event -eq 'session_end' -and $TotalTokens -gt 0) {
-    # Generate workspace ID from path
-    $workspaceId = $Workspace -replace '\\', '/' -replace '^.*?/([^/]+)$', '$1'
-
-    # Build token usage data
-    $tokenData = @{
-        workspace_id = $workspaceId
-        config_name = if ($ConfigName) { $ConfigName } else { 'default' }
-        model_name = if ($ModelName) { $ModelName } else { 'unknown' }
-        session_id = $SessionId
-        input_tokens = $InputTokens
-        output_tokens = $OutputTokens
-        total_tokens = $TotalTokens
-        estimated_cost = $EstimatedCost
-        event_type = 'session_end'
-    }
-
-    try {
-        $tokenJson = $tokenData | ConvertTo-Json -Compress
-        Write-Host "Recording token usage: $tokenJson" -ForegroundColor Cyan
-        $tokenResponse = Invoke-RestMethod -Uri 'http://localhost:3000/api/stats/record' -Method POST -Body $tokenJson -ContentType 'application/json' -ErrorAction Stop
-        Write-Host "Token usage recorded successfully! ID: $($tokenResponse.id)" -ForegroundColor Green
-    } catch {
-        # Show error but don't fail the notification
-        Write-Host "Token usage recording failed: $_" -ForegroundColor Yellow
-        Write-Host "Error details: $($_.Exception.Message)" -ForegroundColor Yellow
-    }
-}
+Write-DebugLog "=== Hook Completed ==="
