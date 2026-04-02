@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS daily_stats (
     total_tokens INTEGER DEFAULT 0,
     estimated_cost REAL DEFAULT 0,
     sessions_count INTEGER DEFAULT 0,
-    PRIMARY KEY (date, config_name)
+    UNIQUE(date, config_name)
 );
 
 -- 预算设置表

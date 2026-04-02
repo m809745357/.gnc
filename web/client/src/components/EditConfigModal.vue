@@ -95,11 +95,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, watch, onBeforeUnmount } from 'vue';
 import * as monaco from 'monaco-editor';
 
 const props = defineProps(['visible', 'configName']);
-defineEmits(['close', 'updated']);
+const emit = defineEmits(['close', 'updated']);
 
 const loading = ref(true);
 const saving = ref(false);
@@ -108,8 +108,11 @@ const errorMsg = ref('');
 const editorContainer = ref(null);
 let editor = null;
 
-onMounted(async () => {
+async function initEditor() {
   try {
+    loading.value = true;
+    error.value = '';
+
     const res = await fetch(`/api/configs/${props.configName}`);
     if (!res.ok) {
       const data = await res.json();
@@ -119,6 +122,12 @@ onMounted(async () => {
 
     if (!editorContainer.value) {
       throw new Error('EDITOR_CONTAINER_NOT_FOUND');
+    }
+
+    // 如果编辑器已存在，先销毁
+    if (editor) {
+      editor.dispose();
+      editor = null;
     }
 
     editor = monaco.editor.create(editorContainer.value, {
@@ -133,11 +142,24 @@ onMounted(async () => {
     });
 
     // 自定义编辑器样式
-    editorContainer.value.querySelector('.monaco-editor').style.backgroundColor = '#0a0e27';
+    const editorElement = editorContainer.value.querySelector('.monaco-editor');
+    if (editorElement) {
+      editorElement.style.backgroundColor = '#0a0e27';
+    }
   } catch (err) {
     error.value = err.message;
   } finally {
     loading.value = false;
+  }
+}
+
+// 监听 visible 变化
+watch(() => props.visible, async (isVisible) => {
+  if (isVisible && props.configName) {
+    // 等待 DOM 更新后初始化编辑器
+    setTimeout(() => {
+      initEditor();
+    }, 100);
   }
 });
 

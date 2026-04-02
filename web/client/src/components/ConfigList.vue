@@ -92,14 +92,14 @@
 
     <!-- CreateConfigModal -->
     <CreateConfigModal
-      v-if="showCreateModal"
+      :visible="showCreateModal"
       @close="showCreateModal = false"
       @created="handleCreated"
     />
 
     <!-- EditConfigModal -->
     <EditConfigModal
-      v-if="showEditModal"
+      :visible="showEditModal"
       :config-name="editingConfigName"
       @close="showEditModal = false"
       @updated="handleUpdated"

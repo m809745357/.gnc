@@ -1,0 +1,90 @@
+const express = require('express');
+const StatsService = require('../services/stats');
+
+const router = express.Router();
+
+// GET /api/stats/summary - 获取汇总统计
+router.get('/stats/summary', async (req, res) => {
+  try {
+    const { days, period } = req.query;
+    const options = {
+      days: days ? parseInt(days) : 30,
+      period: period || 'daily'
+    };
+
+    const result = await StatsService.getSummary(options);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// GET /api/stats/config/:configName - 获取特定配置的汇总
+router.get('/stats/config/:configName', async (req, res) => {
+  try {
+    const { configName } = req.params;
+    const { startDate, endDate } = req.query;
+
+    const options = {};
+    if (startDate) options.startDate = startDate;
+    if (endDate) options.endDate = endDate;
+
+    const result = await StatsService.getSummaryByConfig(configName, options);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// GET /api/stats/trend - 获取趋势数据
+router.get('/stats/trend', async (req, res) => {
+  try {
+    const { granularity, days } = req.query;
+    const options = {
+      granularity: granularity || 'daily',
+      days: days ? parseInt(days) : 30
+    };
+
+    const result = await StatsService.getTrend(options);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// GET /api/stats/records - 获取原始记录
+router.get('/stats/records', async (req, res) => {
+  try {
+    const { limit, offset, sessionId, workspaceId, config_name } = req.query;
+    const options = {
+      limit: limit ? parseInt(limit) : 100,
+      offset: offset ? parseInt(offset) : 0
+    };
+
+    if (sessionId) options.sessionId = sessionId;
+    if (workspaceId) options.workspaceId = workspaceId;
+    if (config_name) options.configName = config_name;
+
+    const result = await StatsService.getRecords(options);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/stats/record - 记录 token 使用
+router.post('/stats/record', async (req, res) => {
+  try {
+    const result = await StatsService.recordTokenUsage(req.body);
+
+    if (result.success) {
+      res.status(201).json(result);
+    } else {
+      res.status(400).json(result);
+    }
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+module.exports = router;

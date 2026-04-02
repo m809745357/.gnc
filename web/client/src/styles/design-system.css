@@ -1,0 +1,449 @@
+/* ============================================
+   GNC 统一设计系统
+   GENERIC NODE CONSOLE - Design Tokens
+   ============================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Orbitron:wght@500;600;700;800;900&display=swap');
+
+/* ============================================
+   1. 颜色系统 (Color System)
+   ============================================ */
+
+:root {
+  /* 主色调 - Primary Accent */
+  --gnc-primary: #00f0ff;
+  --gnc-primary-dim: rgba(0, 240, 255, 0.1);
+  --gnc-primary-subtle: rgba(0, 240, 255, 0.05);
+  --gnc-primary-border: rgba(0, 240, 255, 0.3);
+  --gnc-primary-border-strong: rgba(0, 240, 255, 0.6);
+
+  /* 背景色 - Background */
+  --gnc-bg-primary: #0a0e27;
+  --gnc-bg-secondary: #0d1525;
+  --gnc-bg-tertiary: #080c1f;
+  --gnc-bg-elevated: rgba(13, 21, 37, 0.95);
+
+  /* 文本色 - Text */
+  --gnc-text-primary: #ffffff;
+  --gnc-text-secondary: #9ca3af;
+  --gnc-text-muted: #6b7280;
+  --gnc-text-dim: #4b5563;
+
+  /* 状态色 - Status */
+  --gnc-success: #00f0ff;
+  --gnc-warning: #ff6b00;
+  --gnc-error: #ef4444;
+  --gnc-info: #a855f7;
+
+  /* 边框色 - Border */
+  --gnc-border-default: rgba(0, 240, 255, 0.2);
+  --gnc-border-strong: rgba(0, 240, 255, 0.4);
+  --gnc-border-subtle: rgba(0, 240, 255, 0.1);
+}
+
+/* ============================================
+   2. 字体系统 (Typography)
+   ============================================ */
+
+:root {
+  /* 字体族 */
+  --gnc-font-display: 'Orbitron', -apple-system, BlinkMacSystemFont, sans-serif;
+  --gnc-font-mono: 'JetBrains Mono', 'SF Mono', 'Monaco', 'Inconsolata', monospace;
+  --gnc-font-ui: var(--gnc-font-mono); /* 统一使用等宽字体 */
+
+  /* 字号 */
+  --gnc-text-xs: 0.75rem;    /* 12px */
+  --gnc-text-sm: 0.875rem;   /* 14px */
+  --gnc-text-base: 1rem;     /* 16px */
+  --gnc-text-lg: 1.125rem;   /* 18px */
+  --gnc-text-xl: 1.25rem;    /* 20px */
+  --gnc-text-2xl: 1.5rem;    /* 24px */
+  --gnc-text-3xl: 1.875rem;  /* 30px */
+  --gnc-text-4xl: 2.25rem;   /* 36px */
+
+  /* 字重 */
+  --gnc-font-normal: 400;
+  --gnc-font-medium: 500;
+  --gnc-font-semibold: 600;
+  --gnc-font-bold: 700;
+  --gnc-font-extrabold: 800;
+
+  /* 行高 */
+  --gnc-leading-tight: 1.25;
+  --gnc-leading-normal: 1.5;
+  --gnc-leading-relaxed: 1.75;
+
+  /* 字间距 */
+  --gnc-tracking-tight: -0.025em;
+  --gnc-tracking-normal: 0;
+  --gnc-tracking-wide: 0.025em;
+  --gnc-tracking-wider: 0.05em;
+  --gnc-tracking-widest: 0.1em;
+}
+
+/* ============================================
+   3. 间距系统 (Spacing)
+   ============================================ */
+
+:root {
+  --gnc-spacing-0: 0;
+  --gnc-spacing-1: 0.25rem;  /* 4px */
+  --gnc-spacing-2: 0.5rem;   /* 8px */
+  --gnc-spacing-3: 0.75rem;  /* 12px */
+  --gnc-spacing-4: 1rem;     /* 16px */
+  --gnc-spacing-5: 1.25rem;  /* 20px */
+  --gnc-spacing-6: 1.5rem;   /* 24px */
+  --gnc-spacing-8: 2rem;     /* 32px */
+  --gnc-spacing-10: 2.5rem;  /* 40px */
+  --gnc-spacing-12: 3rem;    /* 48px */
+  --gnc-spacing-16: 4rem;    /* 64px */
+}
+
+/* ============================================
+   4. 圆角系统 (Border Radius)
+   ============================================ */
+
+:root {
+  --gnc-radius-none: 0;
+  --gnc-radius-sm: 0.25rem;   /* 4px */
+  --gnc-radius-base: 0.5rem;  /* 8px */
+  --gnc-radius-lg: 0.75rem;   /* 12px */
+  --gnc-radius-xl: 1rem;      /* 16px */
+  --gnc-radius-full: 9999px;
+}
+
+/* ============================================
+   5. 阴影系统 (Shadow)
+   ============================================ */
+
+:root {
+  --gnc-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --gnc-shadow-base: 0 4px 6px rgba(0, 0, 0, 0.4);
+  --gnc-shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.5);
+  --gnc-shadow-glow-sm: 0 0 10px rgba(0, 240, 255, 0.2);
+  --gnc-shadow-glow-md: 0 0 20px rgba(0, 240, 255, 0.3);
+  --gnc-shadow-glow-lg: 0 0 30px rgba(0, 240, 255, 0.4);
+}
+
+/* ============================================
+   6. 动画系统 (Animation)
+   ============================================ */
+
+:root {
+  --gnc-duration-fast: 150ms;
+  --gnc-duration-base: 300ms;
+  --gnc-duration-slow: 500ms;
+
+  --gnc-ease-default: cubic-bezier(0.4, 0, 0.2, 1);
+  --gnc-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --gnc-ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --gnc-ease-bounce: cubic-bezier(0.68, -0.55, 0.265, 1.55);
+}
+
+/* ============================================
+   7. Z-Index 系统
+   ============================================ */
+
+:root {
+  --gnc-z-dropdown: 1000;
+  --gnc-z-modal: 1050;
+  --gnc-z-tooltip: 1100;
+  --gnc-z-notification: 1200;
+}
+
+/* ============================================
+   8. 全局基础样式
+   ============================================ */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--gnc-font-ui);
+  font-size: var(--gnc-text-base);
+  line-height: var(--gnc-leading-normal);
+  color: var(--gnc-text-primary);
+  background-color: var(--gnc-bg-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ============================================
+   9. 通用工具类 (Utility Classes)
+   ============================================ */
+
+/* 文本 */
+.gnc-text-display {
+  font-family: var(--gnc-font-display);
+  font-weight: var(--gnc-font-bold);
+  text-transform: uppercase;
+  letter-spacing: var(--gnc-tracking-wider);
+  color: var(--gnc-primary);
+}
+
+.gnc-text-mono {
+  font-family: var(--gnc-font-mono);
+}
+
+.gnc-text-primary {
+  color: var(--gnc-text-primary);
+}
+
+.gnc-text-secondary {
+  color: var(--gnc-text-secondary);
+}
+
+.gnc-text-muted {
+  color: var(--gnc-text-muted);
+}
+
+/* 背景 */
+.gnc-bg-primary {
+  background-color: var(--gnc-bg-primary);
+}
+
+.gnc-bg-secondary {
+  background-color: var(--gnc-bg-secondary);
+}
+
+.gnc-bg-elevated {
+  background-color: var(--gnc-bg-elevated);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* 边框 */
+.gnc-border {
+  border: 1px solid var(--gnc-border-default);
+}
+
+.gnc-border-strong {
+  border-color: var(--gnc-border-strong);
+}
+
+/* 发光效果 */
+.gnc-glow-sm {
+  box-shadow: var(--gnc-shadow-glow-sm);
+}
+
+.gnc-glow-md {
+  box-shadow: var(--gnc-shadow-glow-md);
+}
+
+.gnc-glow-lg {
+  box-shadow: var(--gnc-shadow-glow-lg);
+}
+
+/* ============================================
+   10. 组件基础样式
+   ============================================ */
+
+/* 卡片 */
+.gnc-card {
+  background-color: var(--gnc-bg-elevated);
+  border: 1px solid var(--gnc-border-default);
+  border-radius: var(--gnc-radius-lg);
+  transition: all var(--gnc-duration-base) var(--gnc-ease-default);
+}
+
+.gnc-card:hover {
+  border-color: var(--gnc-border-strong);
+  box-shadow: var(--gnc-shadow-glow-sm);
+}
+
+/* 按钮 */
+.gnc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gnc-spacing-2);
+  padding: var(--gnc-spacing-3) var(--gnc-spacing-5);
+  font-family: var(--gnc-font-mono);
+  font-size: var(--gnc-text-sm);
+  font-weight: var(--gnc-font-medium);
+  border-radius: var(--gnc-radius-base);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all var(--gnc-duration-base) var(--gnc-ease-default);
+  text-transform: uppercase;
+  letter-spacing: var(--gnc-tracking-wide);
+}
+
+.gnc-btn-primary {
+  background-color: var(--gnc-primary-dim);
+  color: var(--gnc-primary);
+  border-color: var(--gnc-primary-border);
+}
+
+.gnc-btn-primary:hover {
+  background-color: rgba(0, 240, 255, 0.2);
+  border-color: var(--gnc-primary-border-strong);
+  box-shadow: var(--gnc-shadow-glow-md);
+}
+
+.gnc-btn-secondary {
+  background-color: rgba(255, 255, 255, 0.05);
+  color: var(--gnc-text-secondary);
+  border-color: rgba(107, 114, 128, 0.3);
+}
+
+.gnc-btn-secondary:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+  border-color: rgba(156, 163, 175, 0.5);
+  color: var(--gnc-text-primary);
+}
+
+/* 输入框 */
+.gnc-input {
+  width: 100%;
+  padding: var(--gnc-spacing-3) var(--gnc-spacing-4);
+  font-family: var(--gnc-font-mono);
+  font-size: var(--gnc-text-base);
+  color: var(--gnc-text-primary);
+  background-color: var(--gnc-bg-primary);
+  border: 1px solid var(--gnc-border-default);
+  border-radius: var(--gnc-radius-base);
+  transition: all var(--gnc-duration-base) var(--gnc-ease-default);
+}
+
+.gnc-input::placeholder {
+  color: var(--gnc-text-dim);
+}
+
+.gnc-input:focus {
+  outline: none;
+  border-color: var(--gnc-primary);
+  box-shadow: 0 0 0 3px var(--gnc-primary-dim);
+}
+
+/* 模态框 */
+.gnc-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(4px);
+  z-index: var(--gnc-z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gnc-modal-content {
+  background-color: var(--gnc-bg-secondary);
+  border: 1px solid var(--gnc-primary-border);
+  border-radius: var(--gnc-radius-lg);
+  box-shadow: var(--gnc-shadow-glow-lg);
+  max-width: 90vw;
+  max-height: 85vh;
+  overflow: hidden;
+}
+
+/* ============================================
+   11. 动画关键帧
+   ============================================ */
+
+@keyframes gnc-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes gnc-glow {
+  0%, 100% {
+    box-shadow: var(--gnc-shadow-glow-sm);
+  }
+  50% {
+    box-shadow: var(--gnc-shadow-glow-md);
+  }
+}
+
+@keyframes gnc-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gnc-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gnc-scan {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(100%);
+  }
+}
+
+/* ============================================
+   12. 网格背景效果
+   ============================================ */
+
+.gnc-grid-background {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.gnc-grid-background::before {
+  content: '';
+  position: absolute;
+  inset: -50%;
+  width: 200%;
+  height: 200%;
+  background-image:
+    linear-gradient(var(--gnc-primary-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--gnc-primary-subtle) 1px, transparent 1px);
+  background-size: 50px 50px;
+  animation: gnc-grid-move 20s linear infinite;
+}
+
+@keyframes gnc-grid-move {
+  0% {
+    transform: translate(0, 0);
+  }
+  100% {
+    transform: translate(50px, 50px);
+  }
+}
+
+/* ============================================
+   13. 滚动条样式
+   ============================================ */
+
+.gnc-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.gnc-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gnc-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--gnc-border-default);
+  border-radius: var(--gnc-radius-full);
+}
+
+.gnc-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--gnc-border-strong);
+}

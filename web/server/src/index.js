@@ -3,6 +3,7 @@ const path = require('path');
 const cors = require('cors');
 const errorHandler = require('./middleware/errorHandler');
 const { initWebSocket } = require('./utils/websocket');
+const { initDB } = require('./db/sqlite');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -23,6 +24,8 @@ app.use(express.static(clientDistPath));
 app.use('/api', require('./routes/config'));
 app.use('/api', require('./routes/workspace'));
 app.use('/api', require('./routes/notification'));
+app.use('/api', require('./routes/stats'));
+app.use('/api', require('./routes/budget'));
 
 // SPA 路由支持
 app.get('*', (req, res) => {
@@ -34,6 +37,9 @@ app.use(errorHandler);
 
 // 仅在非测试环境下启动服务器
 if (process.env.NODE_ENV !== 'test') {
+  // 初始化数据库
+  initDB();
+
   const server = app.listen(PORT, '127.0.0.1', () => {
     console.log(`GNC Web 管理后台已启动: http://localhost:${PORT}`);
   });

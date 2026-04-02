@@ -1,3 +1,19 @@
+/* ============================================
+   GNC 全局样式入口
+   ============================================ */
+
+/* 1. 设计系统 Design Tokens - 必须最先导入 */
+@import './styles/design-system.css';
+
+/* 2. Tailwind CSS */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* 3. 隐藏滚动条（全局） */
+::-webkit-scrollbar {
+  display: none;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent;
+}

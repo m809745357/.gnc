@@ -2,6 +2,15 @@
 
 集中管理 Claude Code 的多个配置文件，支持快速切换不同工作环境。
 
+## ✨ 主要功能
+
+- **配置管理**: 快速切换多个 Claude 配置文件
+- **工作区管理**: 为不同项目创建独立工作区
+- **实时通知**: 基于 Claude Code hooks 的多渠道通知系统
+- **Token 统计**: 🆕 自动追踪和分析 Token 使用情况
+- **预算监控**: 🆕 设置使用限额，超限自动告警
+- **Web 管理后台**: 可视化管理界面
+
 ## 📁 目录结构
 
 ```
@@ -13,35 +22,55 @@
 │   ├── default.json     # 默认 Claude Sonnet 配置
 │   └── ...              # 其他配置
 ├── scripts/              # PowerShell 脚本
-│   ├── notify-hook.ps1       # Claude Code Hook Handler
+│   ├── notify-hook.ps1       # Claude Code Hook Handler (含 Token 统计)
 │   ├── system-toast.ps1      # 系统通知脚本
 │   ├── desktop-toast.ps1     # 桌面弹窗脚本
 │   ├── play-sound.ps1        # 声音播放脚本
 │   └── ...                   # 其他脚本
 ├── sounds/               # 提示音目录（用户数据，不提交到 git）
 │   └── README.txt
+├── data/                 # 数据目录（用户数据，不提交到 git）
+│   └── stats.db             # Token 统计数据库
 ├── web/                  # Web 管理后台
 │   ├── server/             # Express 后端
 │   │   ├── src/
+│   │   │   ├── db/
+│   │   │   │   ├── sqlite.js      # 数据库模块
+│   │   │   │   └── schema.sql     # 数据库架构
 │   │   │   ├── routes/
 │   │   │   │   ├── config.js       # 配置管理 API
-│   │   │   │   ├── workspace.js   # 工作区 API
-│   │   │   │   └── notification.js # 通知 API
+│   │   │   │   ├── workspace.js    # 工作区 API
+│   │   │   │   ├── notification.js # 通知 API
+│   │   │   │   ├── stats.js        # 统计 API 🆕
+│   │   │   │   └── budget.js       # 预算 API 🆕
+│   │   │   ├── services/
+│   │   │   │   ├── stats.js        # 统计服务 🆕
+│   │   │   │   └── budget.js       # 预算服务 🆕
 │   │   │   └── utils/
-│   │   │       └── websocket.js   # WebSocket 服务
+│   │   │       └── websocket.js    # WebSocket 服务
 │   │   └── tests/
-│   │       └── notification.test.js
+│   │       ├── notification.test.js
+│   │       ├── stats.test.js       # 统计测试 🆕
+│   │       ├── budget.test.js      # 预算测试 🆕
+│   │       ├── stats-api.test.js   # 统计 API 测试 🆕
+│   │       └── budget-api.test.js  # 预算 API 测试 🆕
 │   └── client/             # Vue 3 前端
 │       ├── src/
 │       │   ├── views/
 │       │   │   └── NotificationSettings.vue  # 通知设置页面
 │       │   ├── components/
-│       │   │   └── NotificationToast.vue     # 通知 Toast 组件
+│       │   │   ├── NotificationToast.vue     # 通知 Toast 组件
+│       │   │   ├── TokenStats.vue           # 统计页面 🆕
+│       │   │   ├── BudgetManager.vue        # 预算管理页面 🆕
+│       │   │   └── BudgetSummaryCard.vue    # 预算汇总卡片 🆕
 │       │   ├── composables/
 │       │   │   └── useWebSocket.js           # WebSocket 管理
-│       │   └── api/
-│       │       └── notification.js           # 通知 API
+│       │   ├── api/
+│       │   │   └── notification.js           # 通知 API
+│       │   └── router.js                    # 路由配置（含统计和预算路由）
 │       └── dist/           # 构建产物
+├── docs/                 # 文档目录
+│   └── TESTING.md         # 测试指南 🆕
 ├── gnc.sh              # Bash 脚本
 ├── gnc.ps1             # PowerShell 脚本
 ├── default             # 当前默认配置名称
@@ -143,6 +172,139 @@ cd ~/.gnc/web/server && npm start
 ```powershell
 Install-Module -Name BurntToast -Scope CurrentUser -Force
 ```
+
+## 📊 Token 使用统计与预算监控
+
+GNC 新增 Token 使用统计和预算监控功能，自动追踪和分析 AI 模型的使用情况。
+
+### 功能特性
+
+| 功能 | 说明 |
+|------|------|
+| 自动统计 | 基于 hooks 自动记录每次对话的 Token 使用 |
+| 趋势分析 | 按日/周/月查看使用趋势图表 |
+| 配置对比 | 对比不同配置的使用情况 |
+| 成本估算 | 自动计算预估费用 |
+| 预算设置 | 为每个配置设置 Token 或费用限额 |
+| 超限告警 | 使用量超过阈值时自动告警 |
+
+### Web 管理界面
+
+启动 Web 服务后可访问：
+
+- **统计页面**: http://localhost:3000/stats
+  - 时间范围筛选（今天/本周/本月/自定义）
+  - 配置筛选
+  - 汇总卡片（总 Tokens、总费用、会话数）
+  - ECharts 趋势图表
+  - 详细使用记录列表
+
+- **预算管理**: http://localhost:3000/budgets
+  - 创建和管理预算设置
+  - 实时查看使用进度
+  - 查看活跃告警
+  - 启用/禁用预算
+
+### 配置 Hooks 启用统计
+
+在 Claude Code 配置中添加 `session_end` 事件 hook：
+
+```json
+{
+  "hooks": {
+    "session_end": "powershell -File \"$USERPROFILE\\.gnc\\scripts\\notify-hook.ps1\" -Event session_end -Workspace \"$CLAUDE_WORKSPACE\" -ConfigName \"$CLAUDE_CONFIG\" -ModelName \"$CLAUDE_MODEL\" -InputTokens $CLAUDE_INPUT_TOKENS -OutputTokens $CLAUDE_OUTPUT_TOKENS -TotalTokens $CLAUDE_TOTAL_TOKENS -EstimatedCost $CLAUDE_ESTIMATED_COST -SessionId \"$CLAUDE_SESSION_ID\""
+  }
+}
+```
+
+### 预算设置示例
+
+通过 Web 界面或 API 设置预算：
+
+```json
+{
+  "config_name": "glm-pro",
+  "period": "daily",
+  "token_limit": 100000,
+  "cost_limit": 1.0,
+  "alert_threshold": 0.8
+}
+```
+
+- `period`: 统计周期（daily/weekly/monthly）
+- `token_limit`: Token 使用上限
+- `cost_limit`: 费用上限（美元）
+- `alert_threshold`: 告警阈值（0-1，默认 0.8 即 80%）
+
+### 数据存储
+
+统计数据存储在本地 SQLite 数据库：
+
+```
+~/.gnc/data/stats.db
+```
+
+包含三张表：
+- `token_usage`: 原始使用记录
+- `daily_stats`: 每日汇总统计
+- `budget_settings`: 预算配置
+
+### API 接口
+
+#### 统计 API
+
+```bash
+# 记录使用
+POST /api/stats/record
+{
+  "workspace_id": "my-project",
+  "config_name": "glm-pro",
+  "model_name": "glm-4.7",
+  "input_tokens": 1000,
+  "output_tokens": 500,
+  "total_tokens": 1500,
+  "event_type": "session_end"
+}
+
+# 获取汇总
+GET /api/stats/summary?days=30
+
+# 获取趋势
+GET /api/stats/trend?granularity=daily&days=7
+
+# 获取记录
+GET /api/stats/records?limit=100
+```
+
+#### 预算 API
+
+```bash
+# 创建预算
+POST /api/budgets
+{
+  "config_name": "glm-pro",
+  "period": "daily",
+  "token_limit": 100000,
+  "cost_limit": 1.0
+}
+
+# 获取所有预算
+GET /api/budgets
+
+# 检查预算状态
+GET /api/budgets/glm-pro/check
+
+# 检查所有预算
+GET /api/budgets/check/all
+
+# 更新预算
+PUT /api/budgets/glm-pro
+
+# 删除预算
+DELETE /api/budgets/glm-pro
+```
+
+详细测试指南请参考 [TESTING.md](./docs/TESTING.md)
 
 ## 📖 命令详解
 

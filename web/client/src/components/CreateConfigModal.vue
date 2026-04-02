@@ -113,11 +113,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, watch, onBeforeUnmount } from 'vue';
 import * as monaco from 'monaco-editor';
 
 const props = defineProps(['visible']);
-defineEmits(['close', 'created']);
+const emit = defineEmits(['close', 'created']);
 
 const name = ref('');
 const saving = ref(false);
@@ -135,8 +135,17 @@ const DEFAULT_CONFIG = {
   }
 };
 
-onMounted(() => {
+function initEditor() {
   if (!editorContainer.value) return;
+
+  // 如果编辑器已存在，先销毁
+  if (editor) {
+    editor.dispose();
+    editor = null;
+  }
+
+  // 重置名称
+  name.value = '';
 
   editor = monaco.editor.create(editorContainer.value, {
     value: JSON.stringify(DEFAULT_CONFIG, null, 2),
@@ -150,7 +159,20 @@ onMounted(() => {
   });
 
   // 自定义编辑器样式
-  editorContainer.value.querySelector('.monaco-editor').style.backgroundColor = '#0a0e27';
+  const editorElement = editorContainer.value.querySelector('.monaco-editor');
+  if (editorElement) {
+    editorElement.style.backgroundColor = '#0a0e27';
+  }
+}
+
+// 监听 visible 变化
+watch(() => props.visible, (isVisible) => {
+  if (isVisible) {
+    // 等待 DOM 更新后初始化编辑器
+    setTimeout(() => {
+      initEditor();
+    }, 100);
+  }
 });
 
 onBeforeUnmount(() => {
