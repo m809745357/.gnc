@@ -3,10 +3,10 @@ const path = require('path');
 const cors = require('cors');
 const errorHandler = require('./middleware/errorHandler');
 const { initWebSocket } = require('./utils/websocket');
-const { initDB } = require('./db/sqlite');
+const { initDB } = require('./db/mysql');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3001;
 
 // 中间件
 app.use(express.json({ limit: '10mb' }));
@@ -39,15 +39,17 @@ app.use(errorHandler);
 
 // 仅在非测试环境下启动服务器
 if (process.env.NODE_ENV !== 'test') {
-  // 初始化数据库
-  initDB();
+  (async () => {
+    // 初始化数据库
+    await initDB();
 
-  const server = app.listen(PORT, '127.0.0.1', () => {
-    console.log(`GNC Web 管理后台已启动: http://localhost:${PORT}`);
-  });
+    const server = app.listen(PORT, '127.0.0.1', () => {
+      console.log(`GNC Web 管理后台已启动: http://localhost:${PORT}`);
+    });
 
-  // 初始化 WebSocket
-  initWebSocket(server);
+    // 初始化 WebSocket
+    initWebSocket(server);
+  })();
 }
 
 module.exports = app;
