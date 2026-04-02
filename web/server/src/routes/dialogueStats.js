@@ -187,7 +187,7 @@ router.post('/dialogue', async (req, res) => {
       config_name
     });
 
-    const dialogueId = insertResult.lastInsertRowid;
+    const dialogueId = insertResult.insertId;
 
     // 更新词频统计
     if (analysis.tokens.length > 0) {
@@ -281,7 +281,7 @@ router.delete('/cleanup', async (req, res) => {
       success: true,
       data: {
         message: `Deleted dialogues older than ${retentionDays} days`,
-        changes: result.changes
+        changes: result.affectedRows
       }
     });
   } catch (error) {

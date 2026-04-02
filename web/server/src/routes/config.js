@@ -1,58 +1,35 @@
 const express = require('express');
-const fs = require('fs').promises;
-const path = require('path');
-const { getConfigTemplate } = require('../utils/template');
+const { randomUUID } = require('crypto');
+const db = require('../db/mysql');
 
 const router = express.Router();
-
-const CONFIGS_DIR = path.join(process.env.HOME || process.env.USERPROFILE, '.gnc/configs');
-const DEFAULT_FILE = path.join(process.env.HOME || process.env.USERPROFILE, '.gnc/default');
-
-// 读取当前默认配置
-async function getDefaultConfigName() {
-  try {
-    const content = await fs.readFile(DEFAULT_FILE, 'utf8');
-    return content.trim();
-  } catch {
-    return null;
-  }
-}
 
 // GET /api/configs - 获取所有配置列表
 router.get('/configs', async (req, res) => {
   try {
-    const files = await fs.readdir(CONFIGS_DIR);
-    const jsonFiles = files.filter(f => f.endsWith('.json') && f !== 'notifications.json');
+    const defaultResult = await db.query(`
+      SELECT config_name FROM default_config WHERE id = 1
+    `);
+    const defaultName = defaultResult.length > 0 ? defaultResult[0].config_name : null;
 
-    const defaultName = await getDefaultConfigName();
+    const configs = await db.query(`
+      SELECT id, name, display_name, website, default_model, created_at, updated_at
+      FROM configs
+      ORDER BY updated_at DESC
+    `);
 
-    const configs = await Promise.all(
-      jsonFiles.map(async (file) => {
-        const name = path.basename(file, '.json');
-        const filePath = path.join(CONFIGS_DIR, file);
+    const result = configs.map(c => ({
+      name: c.name,
+      model: c.default_model || 'unknown',
+      isDefault: c.name === defaultName
+    }));
 
-        try {
-          const content = JSON.parse(await fs.readFile(filePath, 'utf8'));
-          return {
-            name,
-            model: content.model || 'unknown',
-            isDefault: name === defaultName
-          };
-        } catch {
-          return {
-            name,
-            model: 'error',
-            isDefault: name === defaultName
-          };
-        }
-      })
-    );
-
-    res.json(configs);
+    res.json(result);
   } catch (err) {
     res.status(500).json({
       error: '无法读取配置列表',
-      code: 'READ_CONFIGS_ERROR'
+      code: 'READ_CONFIGS_ERROR',
+      details: { error: err.message }
     });
   }
 });
@@ -69,25 +46,41 @@ router.get('/configs/:name', async (req, res) => {
     });
   }
 
-  const filePath = path.join(CONFIGS_DIR, `${name}.json`);
-
   try {
-    const content = await fs.readFile(filePath, 'utf8');
-    const config = JSON.parse(content);
-    res.json(config);
-  } catch (err) {
-    if (err.code === 'ENOENT') {
-      res.status(404).json({
+    const configs = await db.query('SELECT * FROM configs WHERE name = ?', [name]);
+
+    if (configs.length === 0) {
+      return res.status(404).json({
         error: '配置不存在',
         code: 'CONFIG_NOT_FOUND',
         details: { name }
       });
-    } else {
-      res.status(500).json({
-        error: '无法读取配置文件',
-        code: 'READ_CONFIG_ERROR'
-      });
     }
+
+    // 将数据库格式转换为API格式
+    const config = configs[0];
+    const result = {
+      name: config.name,
+      displayName: config.display_name,
+      website: config.website,
+      authToken: config.auth_token,
+      baseUrl: config.base_url,
+      models: {
+        haiku: config.haiku_model,
+        opus: config.opus_model,
+        sonnet: config.sonnet_model,
+        reasoning: config.reasoning_model,
+        default: config.default_model
+      }
+    };
+
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({
+      error: '无法读取配置',
+      code: 'READ_CONFIG_ERROR',
+      details: { error: err.message }
+    });
   }
 });
 
@@ -117,30 +110,68 @@ router.post('/configs', async (req, res) => {
     });
   }
 
-  const filePath = path.join(CONFIGS_DIR, `${name}.json`);
-
-  // 检查是否已存在
   try {
-    await fs.access(filePath);
-    return res.status(409).json({
-      error: '配置名称已存在',
-      code: 'CONFIG_EXISTS',
-      details: { name }
-    });
-  } catch {
-    // 文件不存在，继续创建
-  }
+    // 检查是否已存在
+    const existing = await db.query('SELECT name FROM configs WHERE name = ?', [name]);
+    if (existing.length > 0) {
+      return res.status(409).json({
+        error: '配置名称已存在',
+        code: 'CONFIG_EXISTS',
+        details: { name }
+      });
+    }
 
-  // 使用提供的内容或模板
-  const configContent = content || getConfigTemplate();
+    // 使用提供的内容或默认值
+    const id = randomUUID();
+    const now = Math.floor(Date.now() / 1000);
 
-  try {
-    await fs.writeFile(filePath, JSON.stringify(configContent, null, 2), 'utf8');
+    let configContent;
+    if (content && content.models) {
+      configContent = content;
+    } else {
+      configContent = {
+        displayName: name,
+        website: null,
+        authToken: '',
+        baseUrl: '',
+        models: {
+          haiku: null,
+          opus: null,
+          sonnet: null,
+          reasoning: null,
+          default: 'default-model'
+        }
+      };
+    }
+
+    await db.execute(`
+      INSERT INTO configs (
+        id, name, display_name, website, auth_token, base_url,
+        haiku_model, opus_model, sonnet_model, reasoning_model, default_model,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [
+      id,
+      name,
+      configContent.displayName || name,
+      configContent.website || null,
+      configContent.authToken || '',
+      configContent.baseUrl || '',
+      configContent.models?.haiku || null,
+      configContent.models?.opus || null,
+      configContent.models?.sonnet || null,
+      configContent.models?.reasoning || null,
+      configContent.models?.default || 'default-model',
+      now,
+      now
+    ]);
+
     res.status(201).json({ name, content: configContent });
   } catch (err) {
     res.status(500).json({
-      error: '无法创建配置文件',
-      code: 'CREATE_CONFIG_ERROR'
+      error: '无法创建配置',
+      code: 'CREATE_CONFIG_ERROR',
+      details: { error: err.message }
     });
   }
 });
@@ -167,26 +198,50 @@ router.put('/configs/:name', async (req, res) => {
     });
   }
 
-  const filePath = path.join(CONFIGS_DIR, `${name}.json`);
-
-  // 检查配置是否存在
   try {
-    await fs.access(filePath);
-  } catch {
-    return res.status(404).json({
-      error: '配置不存在',
-      code: 'CONFIG_NOT_FOUND',
-      details: { name }
-    });
-  }
+    // 检查配置是否存在
+    const existing = await db.query('SELECT name FROM configs WHERE name = ?', [name]);
+    if (existing.length === 0) {
+      return res.status(404).json({
+        error: '配置不存在',
+        code: 'CONFIG_NOT_FOUND',
+        details: { name }
+      });
+    }
 
-  try {
-    await fs.writeFile(filePath, JSON.stringify(content, null, 2), 'utf8');
+    // 更新配置
+    await db.execute(`
+      UPDATE configs SET
+        display_name = ?,
+        website = ?,
+        auth_token = ?,
+        base_url = ?,
+        haiku_model = ?,
+        opus_model = ?,
+        sonnet_model = ?,
+        reasoning_model = ?,
+        default_model = ?,
+        updated_at = strftime('%s', 'now')
+      WHERE name = ?
+    `, [
+      content.displayName || name,
+      content.website || null,
+      content.authToken || '',
+      content.baseUrl || '',
+      content.models?.haiku || null,
+      content.models?.opus || null,
+      content.models?.sonnet || null,
+      content.models?.reasoning || null,
+      content.models?.default || 'default-model',
+      name
+    ]);
+
     res.json(content);
   } catch (err) {
     res.status(500).json({
-      error: '无法更新配置文件',
-      code: 'UPDATE_CONFIG_ERROR'
+      error: '无法更新配置',
+      code: 'UPDATE_CONFIG_ERROR',
+      details: { error: err.message }
     });
   }
 });
@@ -203,34 +258,45 @@ router.delete('/configs/:name', async (req, res) => {
     });
   }
 
-  const filePath = path.join(CONFIGS_DIR, `${name}.json`);
-
-  // 检查配置是否存在
   try {
-    await fs.access(filePath);
-  } catch {
-    return res.status(404).json({
-      error: '配置不存在',
-      code: 'CONFIG_NOT_FOUND',
-      details: { name }
-    });
-  }
+    // 检查配置是否存在
+    const existing = await db.query('SELECT name FROM configs WHERE name = ?', [name]);
+    if (existing.length === 0) {
+      return res.status(404).json({
+        error: '配置不存在',
+        code: 'CONFIG_NOT_FOUND',
+        details: { name }
+      });
+    }
 
-  try {
-    await fs.unlink(filePath);
+    // 删除配置
+    await db.execute('DELETE FROM configs WHERE name = ?', [name]);
+
     res.status(204).send();
   } catch (err) {
     res.status(500).json({
-      error: '无法删除配置文件',
-      code: 'DELETE_CONFIG_ERROR'
+      error: '无法删除配置',
+      code: 'DELETE_CONFIG_ERROR',
+      details: { error: err.message }
     });
   }
 });
 
 // GET /api/default - 获取当前默认配置
 router.get('/default', async (req, res) => {
-  const defaultName = await getDefaultConfigName();
-  res.json({ name: defaultName || '' });
+  try {
+    const result = await db.query(`
+      SELECT config_name FROM default_config WHERE id = 1
+    `);
+    const name = result.length > 0 ? result[0].config_name : '';
+    res.json({ name });
+  } catch (err) {
+    res.status(500).json({
+      error: '无法获取默认配置',
+      code: 'GET_DEFAULT_ERROR',
+      details: { error: err.message }
+    });
+  }
 });
 
 // PUT /api/default - 设置默认配置
@@ -253,25 +319,29 @@ router.put('/default', async (req, res) => {
     });
   }
 
-  // 检查配置是否存在
-  const filePath = path.join(CONFIGS_DIR, `${name}.json`);
   try {
-    await fs.access(filePath);
-  } catch {
-    return res.status(404).json({
-      error: '配置不存在',
-      code: 'CONFIG_NOT_FOUND',
-      details: { name }
-    });
-  }
+    // 检查配置是否存在
+    const existing = await db.query('SELECT name FROM configs WHERE name = ?', [name]);
+    if (existing.length === 0) {
+      return res.status(404).json({
+        error: '配置不存在',
+        code: 'CONFIG_NOT_FOUND',
+        details: { name }
+      });
+    }
 
-  try {
-    await fs.writeFile(DEFAULT_FILE, name.trim(), 'utf8');
+    // 设置默认配置
+    await db.execute(`
+      INSERT OR REPLACE INTO default_config (id, config_name, updated_at)
+      VALUES (1, ?, strftime('%s', 'now'))
+    `, [name.trim()]);
+
     res.json({ name: name.trim() });
   } catch (err) {
     res.status(500).json({
       error: '无法设置默认配置',
-      code: 'SET_DEFAULT_ERROR'
+      code: 'SET_DEFAULT_ERROR',
+      details: { error: err.message }
     });
   }
 });
