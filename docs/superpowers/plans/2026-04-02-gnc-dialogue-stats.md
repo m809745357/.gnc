@@ -704,13 +704,18 @@ class DialogueDB {
    * @param {object} item - 队列项
    */
   async insertDialogueFromQueue(item) {
-    // 需要文本分析，这里简化处理
-    // 实际应该调用 textAnalyzer
+    const TextAnalyzer = require('../utils/textAnalyzer');
+    const analyzer = new TextAnalyzer();
+
+    const words = analyzer.tokenize(item.content);
+    const keywords = analyzer.extractKeywords(item.content);
+    const commands = analyzer.extractCommands(item.content);
+
     return await this.insertDialogue({
       ...item,
-      words: [],
-      keywords: [],
-      commands: []
+      words,
+      keywords,
+      commands
     });
   }
 }
@@ -1426,6 +1431,7 @@ function Write-DebugLog {
 # =============================================================================
 $Event = $null
 $Message = $null
+$hookData = @{}
 
 try {
     $stdinInput = [Console]::In.ReadToEnd()
@@ -1531,7 +1537,7 @@ git commit -m "chore(deps): install echarts, wordcloud2.js and nodejieba"
 
 ---
 
-### Task 13: 配置 Claude Code Hook
+### Task 14: 配置 Claude Code Hook
 
 - [ ] **Step 1: 备份现有配置**
 
@@ -1590,7 +1596,7 @@ git commit -m "docs: add hook setup instructions"
 
 ---
 
-### Task 14: 启动定时任务处理队列
+### Task 15: 启动定时任务处理队列
 
 **文件：**
 - 修改: `web/server/src/index.js`
@@ -1659,7 +1665,7 @@ git commit -m "feat(scheduler): add dialogue stats queue processing and data cle
 
 ---
 
-### Task 15: 构建和测试
+### Task 16: 构建和测试
 
 - [ ] **Step 1: 构建前端**
 
@@ -1699,7 +1705,7 @@ npm start
 
 ## 验证与完成
 
-### Task 16: 端到端测试
+### Task 17: 端到端测试
 
 - [ ] **Step 1: 运行所有测试**
 
