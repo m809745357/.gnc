@@ -12,7 +12,9 @@
     "watch": "vite build --watch",
     "link": "pnpm build && pnpm link --global",
     "unlink": "pnpm unlink --global",
-    "test": "node --test src/tests/**/*.test.mjs"
+    "test": "node --test src/tests/**/*.test.mjs",
+    "migrate": "node src/scripts/migrate-configs.mjs",
+    "test:integration": "node --test src/tests/integration.test.mjs"
   },
   "dependencies": {
     "commander": "^12.0.0",
