@@ -3,7 +3,7 @@
  * 对话统计数据库操作服务
  */
 
-const { query, run, getDB } = require('../db/sqlite');
+const db = require('../db/mysql');
 
 /**
  * 插入对话记录
@@ -25,12 +25,10 @@ async function insertDialogue(data) {
     data.config_name || 'default'
   ];
 
-  await run(sql, params);
+  const [result] = await db.execute(sql, params);
 
-  // 查询最后插入的 ID
-  const result = await query('SELECT last_insert_rowid() as id');
   return {
-    lastInsertRowid: result[0]?.id
+    lastInsertRowid: result.insertId
   };
 }
 
@@ -52,25 +50,25 @@ async function updateWordFrequency(words) {
     }
 
     // 检查词语是否已存在
-    const existing = await query(
+    const existing = await db.query(
       'SELECT frequency FROM word_frequency WHERE word = ?',
       [word]
     );
 
     if (existing.length > 0) {
       // 更新频率和时间
-      const result = await run(
+      const result = await db.execute(
         'UPDATE word_frequency SET frequency = frequency + 1, last_seen = CURRENT_TIMESTAMP WHERE word = ?',
         [word]
       );
-      totalChanges += result.changes;
+      totalChanges += result.affectedRows;
     } else {
       // 插入新词语
-      const result = await run(
+      const result = await db.execute(
         'INSERT INTO word_frequency (word, frequency) VALUES (?, 1)',
         [word]
       );
-      totalChanges += result.changes;
+      totalChanges += result.affectedRows;
     }
   }
 
@@ -111,7 +109,7 @@ async function getTopWords(limit = 50, startDate = null, endDate = null) {
   `;
   params.push(limit);
 
-  return await query(sql, params);
+  return await db.query(sql, params);
 }
 
 /**
@@ -160,7 +158,7 @@ async function getAllDialogues(filters = {}) {
     params.push(filters.limit);
   }
 
-  return await query(sql, params);
+  return await db.query(sql, params);
 }
 
 /**
@@ -197,7 +195,7 @@ async function getTopCommands(limit = 20, startDate = null, endDate = null) {
   `;
   params.push(limit);
 
-  return await query(sql, params);
+  return await db.query(sql, params);
 }
 
 /**
@@ -212,20 +210,20 @@ async function updateCommandStats(command, args = null) {
   }
 
   // 检查指令是否已存在
-  const existing = await query(
+  const existing = await db.query(
     'SELECT frequency FROM commands WHERE command = ?',
     [command]
   );
 
   if (existing.length > 0) {
     // 更新频率和使用时间
-    return await run(
+    return await db.execute(
       'UPDATE commands SET frequency = frequency + 1, last_used = CURRENT_TIMESTAMP WHERE command = ?',
       [command]
     );
   } else {
     // 插入新指令
-    return await run(
+    return await db.execute(
       'INSERT INTO commands (command, args) VALUES (?, ?)',
       [command, args]
     );
@@ -240,10 +238,10 @@ async function updateCommandStats(command, args = null) {
 async function deleteOldDialogues(days = 90) {
   const sql = `
     DELETE FROM dialogues
-    WHERE timestamp < datetime('now', '-' || ? || ' days')
+    WHERE timestamp < DATE_SUB(NOW(), INTERVAL ? DAY)
   `;
 
-  return await run(sql, [days]);
+  return await db.execute(sql, [days]);
 }
 
 /**
@@ -255,16 +253,16 @@ async function deleteOldDialogues(days = 90) {
 async function getDailyTrend(startDate, endDate) {
   const sql = `
     SELECT
-      date(timestamp) as date,
+      DATE(timestamp) as date,
       COUNT(*) as count
     FROM dialogues
-    WHERE date(timestamp) >= date(?)
-      AND date(timestamp) <= date(?)
-    GROUP BY date(timestamp)
+    WHERE DATE(timestamp) >= DATE(?)
+      AND DATE(timestamp) <= DATE(?)
+    GROUP BY DATE(timestamp)
     ORDER BY date ASC
   `;
 
-  return await query(sql, [startDate, endDate]);
+  return await db.query(sql, [startDate, endDate]);
 }
 
 /**
@@ -285,11 +283,11 @@ async function saveKeywords(dialogueId, keywords) {
       continue;
     }
 
-    const result = await run(
+    const result = await db.execute(
       'INSERT INTO keywords (keyword, weight, dialogue_id) VALUES (?, ?, ?)',
       [keyword.word, keyword.weight || 0, dialogueId]
     );
-    totalChanges += result.changes;
+    totalChanges += result.affectedRows;
   }
 
   return { changes: totalChanges };
@@ -309,7 +307,7 @@ async function getTopKeywords(limit = 50) {
     LIMIT ?
   `;
 
-  return await query(sql, [limit]);
+  return await db.query(sql, [limit]);
 }
 
 /**
@@ -317,13 +315,13 @@ async function getTopKeywords(limit = 50) {
  * @returns {object} 统计数据
  */
 async function getStatsOverview() {
-  const totalDialogues = await query('SELECT COUNT(*) as count FROM dialogues');
-  const totalWords = await query('SELECT COUNT(*) as count FROM word_frequency');
-  const totalCommands = await query('SELECT COUNT(*) as count FROM commands');
-  const recentDialogues = await query(`
+  const totalDialogues = await db.query('SELECT COUNT(*) as count FROM dialogues');
+  const totalWords = await db.query('SELECT COUNT(*) as count FROM word_frequency');
+  const totalCommands = await db.query('SELECT COUNT(*) as count FROM commands');
+  const recentDialogues = await db.query(`
     SELECT COUNT(*) as count
     FROM dialogues
-    WHERE timestamp >= datetime('now', '-7 days')
+    WHERE timestamp >= DATE_SUB(NOW(), INTERVAL 7 DAY)
   `);
 
   return {
