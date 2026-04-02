@@ -260,6 +260,8 @@ npm test -- tests/textAnalyzer.test.js
 ```javascript
 // web/server/src/utils/textAnalyzer.js
 const nodejieba = require('nodejieba');
+const { getDataDir } = require('../db/sqlite');
+const path = require('path');
 
 // 中文停用词列表
 const STOP_WORDS = new Set([
@@ -272,9 +274,10 @@ class TextAnalyzer {
   constructor() {
     // 初始化结巴分词
     try {
-      nodejieba.load({
-        userDict: path.join(__dirname, '../../data/userdict.txt')
-      });
+      const userDictPath = path.join(getDataDir(), 'userdict.txt');
+      if (require('fs').existsSync(userDictPath)) {
+        nodejieba.load({ userDict: userDictPath });
+      }
     } catch (e) {
       // 使用默认词典
     }

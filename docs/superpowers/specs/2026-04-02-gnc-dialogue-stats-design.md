@@ -709,6 +709,27 @@ class DialogueDB {
 }
 ```
 
+**定时任务实现：**
+
+使用 `node-schedule` 包实现每天凌晨 3 点自动清理：
+
+```javascript
+// web/server/src/index.js
+const schedule = require('node-schedule');
+const DialogueDB = require('./services/dialogueDB');
+const dialogueDB = new DialogueDB();
+
+// 数据清理定时任务（每天凌晨 3 点）
+schedule.scheduleJob('0 3 * * *', async () => {
+  try {
+    await dialogueDB.cleanOldData(90);
+    log('INFO', 'Cleaned old dialogue data (90 days)');
+  } catch (e) {
+    log('ERROR', 'Data cleanup failed', { error: e.message });
+  }
+});
+```
+
 ## 安全性说明
 
 ### 安全边界
