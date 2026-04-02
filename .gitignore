@@ -48,4 +48,4 @@ coverage/
 
 .claude/settings.local.json
 
-data/
+data/web/server/.env
