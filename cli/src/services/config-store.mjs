@@ -71,12 +71,6 @@ export class ConfigStore {
     const tmpFile = join(tmpdir(), `gnc-settings-${process.pid}.json`);
     await writeFile(tmpFile, JSON.stringify(config, null, 2), 'utf-8');
 
-    // 打印临时配置文件信息
-    console.log('\n========== 临时配置文件 ==========');
-    console.log('路径:', tmpFile);
-    console.log('内容:', JSON.stringify(config, null, 2));
-    console.log('==================================\n');
-
     return tmpFile;
   }
 

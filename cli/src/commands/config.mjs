@@ -175,7 +175,7 @@ export class ConfigCommands {
     }
 
     const tempConfigPath = await store.writeTempConfig(config);
-    p.log.success(`临时配置文件已生成`);
+    p.log.success(`临时配置文件已生成: ${tempConfigPath}`);
 
     // 关闭 store 连接
     store.close();
