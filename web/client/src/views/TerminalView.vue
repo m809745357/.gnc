@@ -9,91 +9,170 @@
     </div>
 
     <!-- 主内容 -->
-    <div class="relative z-10 flex flex-col h-[calc(100vh-5rem)]">
-      <!-- 会话切换器 -->
-      <div class="flex items-center gap-2 px-4 py-2 gnc-bg-elevated border-b border-[#00f0ff]/30">
-        <div
-          v-for="session in sessions"
-          :key="session.sessionId"
-          @click="switchSession(session.sessionId)"
-          @dblclick="startRename(session)"
-          class="flex items-center gap-2 px-3 py-1.5 rounded cursor-pointer transition-all duration-300 group"
-          :class="currentSessionId === session.sessionId
-            ? 'bg-[rgba(0,240,255,0.2)] border border-[#00f0ff]/40 text-[#00f0ff]'
-            : 'border border-transparent text-[var(--gnc-text-muted)] hover:bg-[rgba(0,240,255,0.1)]'"
-        >
-          <span v-if="currentSessionId === session.sessionId" class="w-2 h-2 bg-[#00f0ff] rounded-full animate-[gnc-pulse_2s_ease-in-out_infinite]"></span>
-          <span v-else class="w-2 h-2 border border-[var(--gnc-text-dim)] rounded-full"></span>
+    <div class="relative z-10">
+      <!-- 页面头部 -->
+      <header class="relative z-10 mb-8">
+        <div class="max-w-7xl mx-auto px-6">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+            <!-- 标题区域 -->
+            <div class="flex items-center gap-4">
+              <div class="relative">
+                <div class="absolute -inset-2 bg-[#00f0ff]/20 rounded-lg blur-md"></div>
+                <div class="relative w-12 h-12 flex items-center justify-center bg-[#0d1525] border border-[#00f0ff]/40 rounded-lg">
+                  <span class="text-[#00f0ff] text-2xl">⌘</span>
+                </div>
+              </div>
+              <div>
+                <h1 class="text-3xl font-bold text-white font-mono tracking-tight">
+                  TERMINAL
+                </h1>
+                <div class="flex items-center gap-2 mt-1">
+                  <span class="w-1.5 h-1.5 bg-[#00f0ff] animate-pulse"></span>
+                  <span class="text-xs text-[#00f0ff]/60 font-mono">WEB SHELL ACCESS</span>
+                </div>
+              </div>
+            </div>
 
-          <span v-if="renamingSession === session.sessionId" class="flex items-center gap-2">
-            <input
-              ref="renameInput"
-              v-model="newSessionName"
-              @blur="confirmRename"
-              @keyup.enter="confirmRename"
-              @keyup.esc="cancelRename"
-              class="bg-[#0a0e27] border border-[#00f0ff]/40 rounded px-2 py-0.5 text-sm text-[#00f0ff] outline-none focus:border-[#00f0ff]"
-            >
-          </span>
-          <span v-else class="text-sm font-mono">{{ session.name }}</span>
+            <!-- 操作按钮 -->
+            <div class="flex items-center gap-3">
+              <button
+                @click="createNewSession"
+                class="relative px-5 py-2.5 text-sm font-mono rounded bg-[#00f0ff]/10 text-[#00f0ff] border border-[#00f0ff]/30 hover:bg-[#00f0ff]/20 hover:border-[#00f0ff]/60 hover:shadow-[0_0_20px_rgba(0,240,255,0.3)] transition-all duration-300 overflow-hidden group"
+              >
+                <span class="relative z-10">+ NEW SESSION</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
 
-          <button
-            @click.stop="closeSessionHandler(session.sessionId)"
-            class="opacity-0 group-hover:opacity-100 transition-opacity ml-1 text-[var(--gnc-text-dim)] hover:text-[var(--gnc-error)]"
+      <!-- 会话统计概览 -->
+      <main class="relative z-10 max-w-7xl mx-auto px-6">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          <div class="overview-card active">
+            <div class="overview-icon">▶</div>
+            <div class="overview-content">
+              <div class="overview-label">ACTIVE</div>
+              <div class="overview-value">{{ activeCount }}</div>
+            </div>
+          </div>
+
+          <div class="overview-card total">
+            <div class="overview-icon">∑</div>
+            <div class="overview-content">
+              <div class="overview-label">TOTAL</div>
+              <div class="overview-value">{{ sessions.length }}</div>
+            </div>
+          </div>
+
+          <div class="overview-card shell">
+            <div class="overview-icon">$</div>
+            <div class="overview-content">
+              <div class="overview-label">SHELL</div>
+              <div class="overview-value">{{ currentShell }}</div>
+            </div>
+          </div>
+
+          <div class="overview-card status">
+            <div class="overview-icon">●</div>
+            <div class="overview-content">
+              <div class="overview-label">STATUS</div>
+              <div class="overview-value">{{ connectionStatus }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 会话切换器 -->
+        <div class="flex items-center gap-2 px-4 py-2 gnc-bg-elevated border-b border-[#00f0ff]/30">
+          <div
+            v-for="session in sessions"
+            :key="session.sessionId"
+            @click="switchSession(session.sessionId)"
+            @dblclick="startRename(session)"
+            class="session-tab"
+            :class="{ 'session-tab-active': currentSessionId === session.sessionId }"
           >
-            ×
+            <!-- 左侧装饰条 -->
+            <div class="session-tab-bar"></div>
+
+            <span v-if="currentSessionId === session.sessionId" class="status-dot status-dot-active"></span>
+            <span v-else class="status-dot"></span>
+
+            <span v-if="renamingSession === session.sessionId" class="flex items-center gap-2">
+              <input
+                ref="renameInput"
+                v-model="newSessionName"
+                @blur="confirmRename"
+                @keyup.enter="confirmRename"
+                @keyup.esc="cancelRename"
+                class="session-rename-input"
+              >
+            </span>
+            <span v-else class="session-name">{{ session.name }}</span>
+
+            <button
+              @click.stop="closeSessionHandler(session.sessionId)"
+              class="close-btn"
+            >
+              ×
+            </button>
+          </div>
+
+          <!-- 新建会话按钮（小型） -->
+          <button
+            @click="createNewSession"
+            class="session-tab-add"
+          >
+            +
           </button>
         </div>
 
-        <!-- 新建会话按钮 -->
-        <button
-          @click="createNewSession"
-          class="px-3 py-1.5 text-sm font-mono rounded border border-dashed border-[#00f0ff]/30 text-[var(--gnc-text-muted)] hover:border-[#00f0ff]/60 hover:text-[#00f0ff] hover:bg-[rgba(0,240,255,0.1)] transition-all duration-300"
-        >
-          + 新建会话
-        </button>
+        <!-- 终端区域 -->
+        <div class="terminal-container">
+          <!-- 顶部装饰线 -->
+          <div class="terminal-decoration-line terminal-decoration-line-top"></div>
 
-        <!-- 右侧状态 -->
-        <div class="ml-auto flex items-center gap-2 text-xs font-mono text-[var(--gnc-text-muted)]">
-          <span v-if="currentSession" class="flex items-center gap-2">
-            <span class="w-2 h-2 bg-[#10b981] rounded-full"></span>
-            {{ currentSession.shell }}
-          </span>
-        </div>
-      </div>
-
-      <!-- 终端区域 -->
-      <div class="flex-1 relative overflow-hidden">
-        <div
-          v-if="currentSessionId"
-          class="absolute inset-0"
-        >
-          <TerminalSession
-            ref="terminalRef"
-            :session-id="currentSessionId"
-            :active="true"
-            @ready="onTerminalReady"
-            @data="onTerminalData"
-            @resize="onTerminalResize"
-          />
-        </div>
-
-        <!-- 空状态 -->
-        <div
-          v-else
-          class="absolute inset-0 flex items-center justify-center"
-        >
-          <div class="text-center">
-            <p class="text-[var(--gnc-text-muted)] font-mono mb-4">无活动会话</p>
-            <button
-              @click="createNewSession"
-              class="gnc-btn gnc-btn-primary"
+          <div class="terminal-wrapper">
+            <div
+              v-if="currentSessionId"
+              class="absolute inset-0"
             >
-              创建新会话
-            </button>
+              <TerminalSession
+                ref="terminalRef"
+                :session-id="currentSessionId"
+                :active="true"
+                @ready="onTerminalReady"
+                @data="onTerminalData"
+                @resize="onTerminalResize"
+              />
+            </div>
+
+            <!-- 空状态 -->
+            <div
+              v-else
+              class="empty-state"
+            >
+              <div class="relative mb-6">
+                <div class="absolute -inset-4 bg-[#00f0ff]/10 rounded-full blur-xl"></div>
+                <div class="relative w-24 h-24 flex items-center justify-center bg-[#0d1525] border-2 border-dashed border-[#00f0ff]/30 rounded-full">
+                  <span class="text-4xl">⌘</span>
+                </div>
+              </div>
+              <h3 class="text-xl text-white font-mono mb-2">NO ACTIVE SESSION</h3>
+              <p class="text-gray-500 font-mono text-sm mb-6">Create a new session to start using the terminal</p>
+              <button
+                @click="createNewSession"
+                class="gnc-btn gnc-btn-primary"
+              >
+                CREATE SESSION
+              </button>
+            </div>
           </div>
+
+          <!-- 底部装饰线 -->
+          <div class="terminal-decoration-line terminal-decoration-line-bottom"></div>
         </div>
-      </div>
+      </main>
     </div>
   </div>
 </template>
@@ -122,6 +201,24 @@ const terminalRef = ref(null);
 const renamingSession = ref(null);
 const newSessionName = ref('');
 const renameInput = ref(null);
+
+// 计算属性
+const activeCount = computed(() =>
+  currentSessionId.value ? 1 : 0
+);
+
+const currentShell = computed(() => {
+  if (currentSession.value) {
+    return currentSession.value.shell.includes('powershell') ? 'PWSH' :
+           currentSession.value.shell.includes('cmd') ? 'CMD' :
+           currentSession.value.shell.includes('bash') ? 'BASH' : 'SHELL';
+  }
+  return 'NONE';
+});
+
+const connectionStatus = computed(() => {
+  return currentSessionId.value ? 'ONLINE' : 'OFFLINE';
+});
 
 /**
  * 创建新会话
@@ -259,7 +356,249 @@ async function loadSessions() {
 </script>
 
 <style scoped>
-/* 覆盖 xterm.js 默认样式以符合 GNC 设计系统 */
+/* 概览卡片 */
+.overview-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  background: rgba(13, 21, 37, 0.8);
+  border: 1px solid rgba(0, 240, 255, 0.1);
+  backdrop-filter: blur(10px);
+  border-radius: 0.5rem;
+  transition: all 0.3s ease;
+}
+
+.overview-card:hover {
+  border-color: rgba(0, 240, 255, 0.2);
+}
+
+.overview-icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  border-radius: 50%;
+}
+
+.overview-icon.active {
+  color: #10b981;
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.1);
+}
+
+.overview-icon.total {
+  color: #00f0ff;
+  border-color: #00f0ff;
+}
+
+.overview-icon.shell {
+  color: #a855f7;
+  border-color: #a855f7;
+  background: rgba(168, 85, 247, 0.1);
+}
+
+.overview-icon.status {
+  color: #6b7280;
+  border-color: #6b7280;
+}
+
+.overview-value {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.overview-label {
+  font-size: 0.75rem;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+/* 会话标签 */
+.session-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem 0.375rem 0 0;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.session-tab::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3px;
+  height: 100%;
+  background: #6b7280;
+  opacity: 0.3;
+  transition: opacity 0.3s ease;
+}
+
+.session-tab:hover {
+  background: rgba(0, 240, 255, 0.05);
+}
+
+.session-tab:hover::before {
+  opacity: 0.6;
+}
+
+.session-tab-active {
+  background: rgba(0, 240, 255, 0.15);
+  border-color: rgba(0, 240, 255, 0.3);
+}
+
+.session-tab-active::before {
+  background: #00f0ff;
+  opacity: 1;
+}
+
+.session-tab-bar {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: transparent;
+  transition: background 0.3s ease;
+}
+
+.session-tab-active .session-tab-bar {
+  background: #00f0ff;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border: 1px solid #4b5563;
+  border-radius: 50%;
+}
+
+.status-dot-active {
+  width: 8px;
+  height: 8px;
+  background: #00f0ff;
+  border-radius: 50%;
+  animation: gnc-pulse 2s ease-in-out infinite;
+}
+
+.session-name {
+  font-size: 0.875rem;
+  font-mono;
+  color: #9ca3af;
+}
+
+.session-tab-active .session-name {
+  color: #00f0ff;
+}
+
+.session-rename-input {
+  background: #0a0e27;
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  border-radius: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  color: #00f0ff;
+  outline: none;
+}
+
+.session-rename-input:focus {
+  border-color: #00f0ff;
+}
+
+.close-btn {
+  opacity: 0;
+  margin-left: 0.5rem;
+  color: #4b5563;
+  font-size: 1.25rem;
+  line-height: 1;
+  transition: all 0.3s ease;
+}
+
+.session-tab:hover .close-btn {
+  opacity: 1;
+}
+
+.close-btn:hover {
+  color: #ef4444;
+}
+
+.session-tab-add {
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-mono;
+  color: #6b7280;
+  border: 1px dashed rgba(0, 240, 255, 0.3);
+  border-radius: 0.375rem 0.375rem 0 0;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.session-tab-add:hover {
+  color: #00f0ff;
+  border-color: rgba(0, 240, 255, 0.6);
+  background: rgba(0, 240, 255, 0.1);
+}
+
+/* 终端容器 */
+.terminal-container {
+  position: relative;
+  background: rgba(13, 21, 37, 0.8);
+  border: 1px solid rgba(0, 240, 255, 0.1);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  backdrop-filter: blur(10px);
+}
+
+.terminal-decoration-line {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.5), transparent);
+}
+
+.terminal-wrapper {
+  position: relative;
+  height: calc(100vh - 25rem);
+  min-height: 400px;
+}
+
+/* 空状态 */
+.empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 列表过渡动画 */
+.session-tab {
+  animation: slideIn 0.3s ease-out backwards;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 覆盖 xterm.js 默认样式 */
 :deep(.xterm) {
   padding: 8px;
 }
