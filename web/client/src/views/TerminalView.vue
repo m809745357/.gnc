@@ -495,7 +495,7 @@ async function loadSessions() {
 
 .session-name {
   font-size: 0.875rem;
-  font-mono;
+  font-family: var(--gnc-font-mono);
   color: #9ca3af;
 }
 
