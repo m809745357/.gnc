@@ -5,12 +5,9 @@ import { logger } from '../utils/logger.mjs';
 import { ConfigStore } from '../services/config-store.mjs';
 import { ProxyServer } from '../services/proxy-server.mjs';
 import { validateProxyConfig } from '../utils/proxy-validator.mjs';
-import { spawn } from 'child_process';
-import { unlink } from 'fs/promises';
-import { PIDManager } from '../utils/pid-manager.mjs';
+import { checkPortAvailable, PidManager } from '../utils/port-checker.mjs';
+import { DaemonManager } from '../utils/daemon-manager.mjs';
 import { getPool } from '../services/mysql-pool.mjs';
-
-const PROXY_NAME = 'proxy-server';
 
 export class ProxyCommands {
   constructor() {
@@ -30,8 +27,10 @@ export class ProxyCommands {
    */
   async checkProxyRunning(port) {
     // 先检查 PID 文件
-    const isRunning = await PIDManager.isRunning(PROXY_NAME);
-    if (!isRunning) {
+    const pidManager = new PidManager(`proxy-server-${port}`);
+    const status = await pidManager.getStatus();
+
+    if (!status.running) {
       return false;
     }
 
@@ -46,19 +45,33 @@ export class ProxyCommands {
       }
     } catch {
       // 健康检查失败，可能进程已死，清理 PID
-      await PIDManager.remove(PROXY_NAME);
+      await pidManager.removePid();
     }
     return false;
   }
 
   async start(options) {
     const port = options.port || 3000;
+    const daemon = options.daemon || false;
 
-    // 检查是否已在运行
+    // 检查是否已在运行（通过 PID 文件和健康检查）
     const isRunning = await this.checkProxyRunning(port);
     if (isRunning) {
       logger.warn(`代理服务器已在运行 (端口: ${port})`);
+      console.log(chalk.gray(`   访问地址: http://localhost:${port}`));
+      console.log(chalk.gray(`   如需重启，请先运行: gnc svc stop proxy -p ${port}`));
       process.exit(0);
+    }
+
+    // 检查端口是否被占用
+    const portCheck = await checkPortAvailable(port);
+    if (!portCheck.available) {
+      logger.error(`端口 ${port} 已被占用 (PID: ${portCheck.pid})`);
+      console.log('');
+      console.log(chalk.yellow('解决方案：'));
+      console.log(chalk.gray(`1. 停止占用端口的进程: taskkill /F /PID ${portCheck.pid}`));
+      console.log(chalk.gray(`2. 或者使用其他端口: gnc proxy start -p 3001`));
+      process.exit(1);
     }
 
     // 使用默认代理配置
@@ -70,7 +83,12 @@ export class ProxyCommands {
       rateLimit: { enabled: false }
     };
 
-    // 创建并启动全局代理服务器
+    // 守护进程模式
+    if (daemon) {
+      return await this.startDaemon(port, defaultProxyConfig);
+    }
+
+    // 前台模式
     const server = new ProxyServer(defaultProxyConfig, 'global');
 
     try {
@@ -92,28 +110,72 @@ export class ProxyCommands {
     }
   }
 
-  async stop(options) {
-    // 检查是否运行
-    const isRunning = await PIDManager.isRunning(PROXY_NAME);
-    if (!isRunning) {
-      logger.warn(`代理服务器未运行`);
-      process.exit(1);
-    }
+  /**
+   * 守护进程模式启动
+   */
+  async startDaemon(port, config) {
+    logger.info(`以守护进程方式启动代理服务器 (端口: ${port})...`);
 
-    // 通过 PID 管理器停止
-    const killed = await PIDManager.kill(PROXY_NAME);
-    if (killed) {
-      logger.success(`代理服务器已停止`);
+    const daemonManager = new DaemonManager(`proxy-server-${port}`);
+
+    try {
+      // 直接启动 gnc proxy，但移除 --daemon 选项避免循环
+      const result = await daemonManager.start('gnc', ['proxy', 'start', '-p', String(port)], {
+        cwd: process.cwd(),
+        env: { ...process.env }
+      });
+
+      logger.success(`守护进程已启动 (PID: ${result.pid})`);
+      console.log(chalk.gray(`   代理地址: http://localhost:${port}`));
+      console.log(chalk.gray(`   日志文件: ${result.logPaths.stdout}`));
+      console.log('');
+      console.log(chalk.yellow('提示：'));
+      console.log(chalk.gray('   查看日志: gnc svc logs proxy'));
+      console.log(chalk.gray('   查看状态: gnc svc status proxy'));
+      console.log(chalk.gray('   停止服务: gnc svc stop proxy'));
+
+      return true;
+    } catch (error) {
+      logger.error('守护进程启动失败: ' + error.message);
+      return false;
+    }
+  }
+
+  async stop(options) {
+    const port = options.port || 3000;
+    const { execSync } = await import('child_process');
+
+    try {
+      const pidManager = new PidManager(`proxy-server-${port}`);
+      const status = await pidManager.getStatus();
+
+      if (!status.running) {
+        logger.info(`代理服务器未在端口 ${port} 运行`);
+        process.exit(0);
+      }
+
+      logger.info(`正在停止代理服务器 (PID: ${status.pid}, 端口: ${port})...`);
+
+      if (process.platform === 'win32') {
+        execSync(`taskkill /F /PID ${status.pid}`, { stdio: 'ignore' });
+      } else {
+        execSync(`kill ${status.pid}`, { stdio: 'ignore' });
+      }
+
+      await pidManager.removePid();
+      logger.success('代理服务器已停止');
       process.exit(0);
-    } else {
-      logger.error(`停止失败`);
+    } catch (error) {
+      logger.error(`停止失败: ${error.message}`);
       process.exit(1);
     }
   }
 
   async restart(options) {
+    const port = options.port || 3000;
+
     // 先停止
-    await this.stop({});
+    await this.stop({ port });
 
     // 等待一秒
     await new Promise(resolve => setTimeout(resolve, 1000));
@@ -131,9 +193,10 @@ export class ProxyCommands {
     if (isRunning) {
       console.log(`   ${chalk.green('●')} 运行中`);
       console.log(`   端口: ${port}`);
+      console.log(chalk.green(`   访问地址: http://localhost:${port}`));
     } else {
       console.log(`   ${chalk.gray('○')} 未运行`);
-      console.log(chalk.gray(`   运行 "gnc proxy start" 启动`));
+      console.log(chalk.gray(`   启动命令: gnc proxy start${port !== 3000 ? ' -p ' + port : ''}`));
     }
 
     console.log('');
@@ -141,7 +204,9 @@ export class ProxyCommands {
   }
 
   async cacheClear(options) {
-    const isRunning = await PIDManager.isRunning(PROXY_NAME);
+    const port = options.port || 3000;
+    const pidManager = new PidManager(`proxy-server-${port}`);
+    const isRunning = await pidManager.isRunning();
 
     if (!isRunning) {
       logger.error(`代理服务器未运行`);
@@ -156,7 +221,9 @@ export class ProxyCommands {
   }
 
   async cacheStats(options) {
-    const isRunning = await PIDManager.isRunning(PROXY_NAME);
+    const port = options.port || 3000;
+    const pidManager = new PidManager(`proxy-server-${port}`);
+    const isRunning = await pidManager.isRunning();
 
     if (!isRunning) {
       logger.error(`代理服务器未运行`);
@@ -199,8 +266,34 @@ export class ProxyCommands {
 
   async logs(options) {
     const limit = options.limit || 100;
+    const port = options.port || 3000;
+    const daemon = options.daemon || false;
 
-    // 直接从数据库读取日志
+    // 守护进程模式：读取日志文件
+    if (daemon) {
+      const daemonManager = new DaemonManager(`proxy-server-${port}`);
+      const status = await daemonManager.getStatus();
+
+      if (!status.running) {
+        logger.warning('代理服务器未运行');
+        process.exit(1);
+      }
+
+      try {
+        const logs = await daemonManager.readLogs({ lines: limit, type: 'stdout' });
+
+        console.log(chalk.yellow.bold(`\n[代理服务器日志 - 端口 ${port}]\n`));
+        console.log(logs.stdout || '(无日志)');
+        console.log('');
+
+        process.exit(0);
+      } catch (error) {
+        logger.error(`读取日志失败: ${error.message}`);
+        process.exit(1);
+      }
+    }
+
+    // 数据库模式：从数据库读取日志
     const pool = getPool();
 
     try {

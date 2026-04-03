@@ -73,18 +73,34 @@ export class ProtocolCommands {
     const handlerScript = `#!/usr/bin/env node
 // GNC Protocol Handler
 const url = process.argv[2]; // gnc://...
-
-// 提取协议参数并启动 GNC Web 管理后台
 const { spawn } = require('child_process');
+const path = require('path');
+
+// gnc命令的完整路径（从nvmd安装目录）
+const gncCmd = path.join(process.env.USERPROFILE || process.env.HOME, '.nvmd', 'bin', 'gnc.cmd');
+const gncExe = path.join(process.env.USERPROFILE || process.env.HOME, '.nvmd', 'bin', 'gnc.exe');
+
+// 选择正确的命令文件
+const gncBinary = process.platform === 'win32' ? gncCmd : gncExe;
+
+console.log('GNC Protocol Handler启动...');
+console.log('URL:', url);
 
 // 启动 gnc web 命令
-const gnc = spawn('gnc', ['web'], {
-  stdio: 'inherit'
+const gnc = spawn(gncBinary, ['web', 'start'], {
+  stdio: 'inherit',
+  shell: true,
+  detached: false
 });
 
 gnc.on('error', (err) => {
   console.error('Failed to launch GNC:', err.message);
   process.exit(1);
+});
+
+gnc.on('exit', (code) => {
+  console.log(\`GNC Web exited with code \${code}\`);
+  process.exit(code || 0);
 });
 `;
 
