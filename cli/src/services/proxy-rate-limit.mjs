@@ -1,95 +1,97 @@
 // cli/src/services/proxy-rate-limit.mjs
+import crypto from 'crypto';
+import { getPool } from './mysql-pool.mjs';
 
 /**
- * 滑动窗口限流器
+ * 滑动窗口限流器 - MySQL 版本
  */
 export class SlidingWindowRateLimiter {
   constructor(db, options = {}) {
     this.db = db;
-    this.requestsPerMinute = options.requestsPerMinute ?? 60;
-    this.burst = options.burst ?? 10;
+    this.pool = getPool();
+    this.enabled = options.enabled ?? false;
+    this.windowMs = options.windowMs || 60000; // 1分钟
+    this.maxRequests = options.maxRequests || 100;
   }
 
   /**
    * 检查是否允许请求（原子操作）
    */
-  async checkLimit(key) {
+  async checkLimit(clientKey) {
+    if (!this.enabled) {
+      return { allowed: true };
+    }
+
+    const now = Date.now();
+    const currentWindowStart = Math.floor(now / this.windowMs) * this.windowMs;
+
     try {
-      const now = Date.now();
-      const windowStart = now - 60000; // 1分钟窗口
+      // 清理过期记录
+      await this.pool.execute(
+        'DELETE FROM proxy_rate_limit WHERE window_start < ?',
+        [currentWindowStart - this.windowMs * 2]
+      );
 
-      // 在事务中执行原子操作
-      const result = this.db.db.transaction(() => {
-        // 1. 清理过期记录
-        this.db.db.prepare('DELETE FROM proxy_rate_limit WHERE window_start < ?').run(windowStart);
+      // 检查当前窗口计数
+      const [rows] = await this.pool.execute(
+        'SELECT request_count FROM proxy_rate_limit WHERE client_key = ? AND window_start = ?',
+        [clientKey, currentWindowStart]
+      );
 
-        // 2. 获取当前窗口计数
-        const row = this.db.db.prepare('SELECT request_count FROM proxy_rate_limit WHERE client_key = ?').get(key);
-        const count = row ? row.request_count : 0;
+      if (rows.length > 0 && rows[0].request_count >= this.maxRequests) {
+        const retryAfter = Math.ceil((currentWindowStart + this.windowMs - now) / 1000);
+        return { allowed: false, retryAfter: Math.max(1, retryAfter) };
+      }
 
-        // 3. 检查是否超限
-        if (count >= this.requestsPerMinute) {
-          const oldestRow = this.db.db.prepare('SELECT window_start FROM proxy_rate_limit WHERE client_key = ? ORDER BY window_start ASC LIMIT 1').get(key);
-          if (oldestRow) {
-            const retryAfter = Math.ceil((oldestRow.window_start + 60000 - now) / 1000);
-            return { allowed: false, retryAfter };
-          }
-          return { allowed: false, retryAfter: 60 };
-        }
+      // 原子性递增（使用 INSERT ... ON DUPLICATE KEY UPDATE）
+      await this.pool.execute(
+        `INSERT INTO proxy_rate_limit (client_key, window_start, request_count)
+         VALUES (?, ?, 1)
+         ON DUPLICATE KEY UPDATE
+           request_count = request_count + 1`,
+        [clientKey, currentWindowStart]
+      );
 
-        // 4. 原子性递增
-        const existing = this.db.db.prepare('SELECT request_count FROM proxy_rate_limit WHERE client_key = ? AND window_start = ?').get(key, Math.floor(now / 60000) * 60000);
-
-        if (existing) {
-          this.db.db.prepare('UPDATE proxy_rate_limit SET request_count = request_count + 1 WHERE client_key = ? AND window_start = ?').run(key, Math.floor(now / 60000) * 60000);
-        } else {
-          this.db.db.prepare('INSERT INTO proxy_rate_limit (client_key, window_start, request_count) VALUES (?, ?, 1)').run(key, Math.floor(now / 60000) * 60000);
-        }
-
-        return { allowed: true };
-      })();
-
-      return result;
+      return { allowed: true };
     } catch (error) {
       console.error('[RateLimit] Check error:', error.message);
-      return { allowed: false, error: error.message };
+      return { allowed: true }; // 出错时允许请求
     }
   }
 
   /**
-   * 重置限流状态
+   * 清除客户端限流记录
    */
-  async reset(key) {
+  async clearClient(clientKey) {
     try {
-      this.db.db.prepare('DELETE FROM proxy_rate_limit WHERE client_key = ?').run(key);
+      await this.pool.execute(
+        'DELETE FROM proxy_rate_limit WHERE client_key = ?',
+        [clientKey]
+      );
     } catch (error) {
-      console.error('[RateLimit] Reset error:', error.message);
+      console.error('[RateLimit] Clear error:', error.message);
     }
   }
 
   /**
-   * 获取限流状态
+   * 获取统计信息
    */
-  async getStatus(key) {
+  async getStats() {
     try {
-      const now = Date.now();
-      const windowStart = now - 60000;
+      const [checkResult] = await this.pool.execute(
+        'SELECT SUM(request_count) as total FROM proxy_rate_limit'
+      );
 
-      // 清理过期记录
-      this.db.db.prepare('DELETE FROM proxy_rate_limit WHERE window_start < ?').run(windowStart);
-
-      // 获取当前计数
-      const row = this.db.db.prepare('SELECT SUM(request_count) as count FROM proxy_rate_limit WHERE client_key = ? AND window_start >= ?').get(key, windowStart);
-      const count = row ? row.count : 0;
+      const checks = checkResult[0].total || 0;
 
       return {
-        key,
-        used: count,
-        remaining: Math.max(0, this.requestsPerMinute - count),
+        checks,
+        rejects: 0, // TODO: 实现 rejects 统计
+        rejectRate: 0
       };
     } catch (error) {
-      console.error('[RateLimit] Status error:', error.message);
-      return { key, used: 0, remaining: this.requestsPerMinute };
+      console.error('[RateLimit] Stats error:', error.message);
+      return { checks: 0, rejects: 0, rejectRate: 0 };
     }
   }
 }

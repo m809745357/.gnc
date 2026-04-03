@@ -10,6 +10,8 @@ import { ProxyQueue } from './proxy-queue.mjs';
 import { ProxyMetrics } from './proxy-metrics.mjs';
 import { RequestSanitizer } from '../utils/proxy-sanitizer.mjs';
 import { ProxyDB } from './proxy-db.mjs';
+import { ConfigStore } from './config-store.mjs';
+import { PIDManager } from '../utils/pid-manager.mjs';
 
 /**
  * 代理服务器核心
@@ -30,17 +32,31 @@ export class ProxyServer {
     this.retry = new ProxyRetry(config.retry);
     this.mock = new ProxyMock(config.mock);
     this.queue = new ProxyQueue(this.db, { concurrency: 5 });
+
+    // 流式响应数据收集
+    this.collectedModel = null;
   }
 
   /**
    * 启动代理服务器
    */
   async start() {
+    // 等待数据库初始化完成
+    await this.db.ready();
+
+    // 清理无效的缓存数据
+    await this.cache.cleanupInvalidEntries();
+
+    // 启动队列工作池
+    this.queue.startWorkers();
+
     return new Promise((resolve, reject) => {
       try {
         this.server = createHttpServer((req, res) => this.handleRequest(req, res));
 
-        this.server.listen(this.config.port, () => {
+        this.server.listen(this.config.port, async () => {
+          // 写入 PID 文件
+          await PIDManager.write('proxy-server', process.pid);
           this.logger.info(`Proxy server started on port ${this.config.port}`);
           resolve(true);
         });
@@ -50,10 +66,8 @@ export class ProxyServer {
           reject(error);
         });
 
-        // 启动队列工作池
-        this.queue.startWorkers();
-
       } catch (error) {
+        this.logger.error(`Failed to start server: ${error.message}`);
         reject(error);
       }
     });
@@ -68,8 +82,12 @@ export class ProxyServer {
         return resolve();
       }
 
-      this.server.close(() => {
-        this.queue.stopWorkers();
+      // 停止队列工作池
+      this.queue.stopWorkers();
+
+      this.server.close(async () => {
+        // 删除 PID 文件
+        await PIDManager.remove('proxy-server');
         this.db.close();
         this.logger.info('Proxy server stopped');
         resolve();
@@ -88,16 +106,118 @@ export class ProxyServer {
       this.metrics.recordRequest();
       this.logger.logRequest(req, requestId);
 
+      // 重置流式数据收集
+      this.collectedModel = null;
+
+      // 调试：记录每个请求
+      console.log('[Proxy] ========== New Request ==========');
+      console.log('[Proxy] URL:', req.url);
+      console.log('[Proxy] Method:', req.method);
+      console.log('[Proxy] Headers:', JSON.stringify(req.headers, null, 2));
+
       // Health check
       if (req.url === '/health') {
         this.sendHealthCheck(res);
         return;
       }
 
+      // 读取请求体
+      const requestBody = await this.readRequestBody(req);
+
+      // 将解析后的 body 挂载到 req 上，方便后续使用
+      req.body = requestBody;
+
       // 解析 URL
       const parsedUrl = parseProxyUrl(req.url);
       if (!parsedUrl) {
         this.sendError(res, 400, 'Invalid URL format');
+        return;
+      }
+
+      // 检查是否为本地 API 路径（不代理到上游）
+      if (parsedUrl.localApi) {
+        this.sendError(res, 404, 'Local API path - not proxied');
+        console.log('[Proxy] Skipping local API path:', req.url);
+        return;
+      }
+
+      console.log('[Proxy] Parsed URL:', {
+        configName: parsedUrl.configName,
+        apiUrl: parsedUrl.apiUrl?.substring(0, 50),
+        transparent: parsedUrl.transparent,
+        workspace: parsedUrl.workspace
+      });
+
+      // 验证解析后的 URL
+      if (!parsedUrl.apiUrl || parsedUrl.apiUrl.includes(':///') || parsedUrl.apiUrl.length < 15) {
+        this.sendError(res, 400, 'Invalid API URL format');
+        this.logger.error('Parsed URL is invalid', { parsedUrl });
+        return;
+      }
+
+      // 透明转发 /api/* 路径
+      if (parsedUrl.transparent) {
+        // 从配置中获取真实的 API 地址
+        const config = await this.getConfig(parsedUrl.configName);
+        if (!config) {
+          this.sendError(res, 404, `Config not found: ${parsedUrl.configName}`);
+          return;
+        }
+
+        // 修正 API URL
+        let realApiUrl = config.env?.ANTHROPIC_BASE_URL || config.base_url;
+
+        // 验证并清理 base URL
+        if (!realApiUrl || realApiUrl === 'https://' || realApiUrl === 'http://') {
+          this.sendError(res, 500, 'Invalid API base URL in config');
+          this.logger.error('Config has invalid base_url', { configName: parsedUrl.configName, base_url: realApiUrl });
+          return;
+        }
+
+        // 移除 base_url 末尾的斜杠
+        realApiUrl = realApiUrl.replace(/\/$/, '');
+
+        // 获取请求路径（移除开头的 /api）
+        const requestPath = req.url.substring(5); // 移除 '/api'
+
+        // 拼接完整 URL
+        parsedUrl.apiUrl = realApiUrl + requestPath;
+
+        // 验证最终 URL
+        if (!parsedUrl.apiUrl || parsedUrl.apiUrl.includes(':///') || parsedUrl.apiUrl.length < 15) {
+          this.sendError(res, 500, 'Failed to construct API URL');
+          this.logger.error('Failed to construct API URL', { realApiUrl, requestPath, finalUrl: parsedUrl.apiUrl });
+          return;
+        }
+
+        // 跳过缓存、限流等，直接转发
+        const response = await this.retry.execute(
+          () => this.forwardRequest(req, parsedUrl.apiUrl, res),
+          requestId,
+          this.logger
+        );
+
+        // 流式响应已在 forwardRequest 中处理，但仍然需要记录 Token
+        // 对于非流式响应，发送响应
+        if (!response.streamed) {
+          this.sendResponse(res, response, startTime);
+          // 非流式响应有完整 body，提取 Token
+          await this.enqueueTokenExtraction(response, parsedUrl, req);
+        } else {
+          // 流式响应：已通过管道发送
+          console.log('[Proxy] ========== After streaming ==========');
+          console.log('[Proxy] response.usage:', response.usage);
+          console.log('[Proxy] response.body:', response.body ? 'present (' + response.body.length + ' chars)' : 'null');
+          // 如果收集到了 usage 数据，提取 Token
+          if (response.usage || response.body) {
+            console.log('[Proxy] Calling enqueueTokenExtraction for streaming response...');
+            await this.enqueueTokenExtraction(response, parsedUrl, req);
+            console.log('[Proxy] enqueueTokenExtraction completed');
+          } else {
+            console.log('[Proxy] Skipping enqueueTokenExtraction: no usage or body');
+          }
+          this.activeRequests--;
+        }
         return;
       }
 
@@ -127,42 +247,73 @@ export class ProxyServer {
         }
       }
 
-      // 缓存检查
-      const cachedResponse = await this.cache.get(req.method, parsedUrl.apiUrl, req.headers, req.body);
-      if (cachedResponse) {
-        this.logger.logCacheHit(requestId);
-        this.sendResponse(res, cachedResponse, startTime, true);
-        return;
+      // 缓存检查（HEAD 请求跳过缓存）
+      if (req.method !== 'HEAD') {
+        const cachedResponse = await this.cache.get(req.method, parsedUrl.apiUrl, req.headers, req.body);
+        if (cachedResponse) {
+          this.logger.logCacheHit(requestId);
+          this.sendResponse(res, cachedResponse, startTime, true);
+          return;
+        }
+      } else {
+        this.logger.debug('Skipping cache check for HEAD request');
       }
 
       // 转发请求（带重试）
       const response = await this.retry.execute(
-        () => this.forwardRequest(req, parsedUrl.apiUrl),
+        () => this.forwardRequest(req, parsedUrl.apiUrl, res),
         requestId,
         this.logger
       );
 
-      // 缓存响应
-      await this.cache.set(req.method, parsedUrl.apiUrl, req.headers, req.body, response);
+      // 流式响应不需要后续处理... 除了 Token 提取！
+      if (response.streamed) {
+        console.log('[Proxy] ========== Streaming response (normal path) ==========');
+        console.log('[Proxy] response.usage:', response.usage);
+        console.log('[Proxy] response.body:', response.body ? 'present (' + response.body.length + ' chars)' : 'null');
+
+        // 如果收集到了 usage 数据，提取 Token
+        if (response.usage || response.body) {
+          console.log('[Proxy] Calling enqueueTokenExtraction for streaming response...');
+          await this.enqueueTokenExtraction(response, parsedUrl, req);
+          console.log('[Proxy] enqueueTokenExtraction completed');
+        } else {
+          console.log('[Proxy] Skipping enqueueTokenExtraction: no usage or body');
+        }
+
+        this.activeRequests--;
+        return;
+      }
+
+      // 缓存响应（HEAD 请求不缓存，验证 URL 格式）
+      if (req.method !== 'HEAD' && parsedUrl.apiUrl && !parsedUrl.apiUrl.includes(':///') && parsedUrl.apiUrl.length >= 15) {
+        await this.cache.set(req.method, parsedUrl.apiUrl, req.headers, req.body, response);
+      } else if (req.method === 'HEAD') {
+        // HEAD 请求不缓存，但记录日志
+        this.logger.debug('Skipping cache for HEAD request');
+      } else {
+        this.logger.warn('Skipping cache due to invalid URL', { apiUrl: parsedUrl.apiUrl });
+      }
+
+      // 将 Token 提取任务加入队列（在发送响应之前）
+      console.log('[Proxy] About to enqueue token extraction...');
+      await this.enqueueTokenExtraction(response, parsedUrl, req);
+      console.log('[Proxy] Token extraction enqueued, sending response...');
 
       // 返回响应
       this.sendResponse(res, response, startTime);
-
-      // 将 Token 提取任务加入队列
-      await this.queue.enqueue({
-        type: 'token_extraction',
-        response: {
-          response_body: response.body,
-          url: parsedUrl.apiUrl
-        },
-        configName: parsedUrl.configName,
-        workspace: parsedUrl.workspace,
-        sessionId: parsedUrl.sessionId
-      });
+      console.log('[Proxy] Response sent');
 
     } catch (error) {
+      console.log('[Proxy] === Unhandled Error ===');
+      console.log('[Proxy] Error message:', error.message);
+      console.log('[Proxy] Error code:', error.code);
+      console.log('[Proxy] Error stack:', error.stack);
       this.logger.logError('Request error', error, requestId);
-      this.sendError(res, 502, 'Proxy Error');
+      // 只在响应未发送时才发送错误
+      if (!res.headersSent) {
+        this.sendError(res, 502, 'Proxy Error');
+      }
       this.metrics.recordFailure();
     } finally {
       this.activeRequests--;
@@ -173,16 +324,53 @@ export class ProxyServer {
   }
 
   /**
-   * 转发请求到上游 API
+   * 获取配置
    */
-  async forwardRequest(req, apiUrl) {
+  async getConfig(configName) {
+    const store = new ConfigStore();
+    await store._ensureReady();
+    return await store.get(configName);
+  }
+
+  /**
+   * 转发请求到上游 API
+   * @param {Object} req - 请求对象
+   * @param {string} apiUrl - 目标 API URL
+   * @param {Object} res - 响应对象（用于流式转发）
+   */
+  async forwardRequest(req, apiUrl, res = null) {
+    // 验证 URL 格式
+    if (!apiUrl || typeof apiUrl !== 'string') {
+      throw new Error('Invalid API URL: must be a string');
+    }
+
+    // 检查常见的 URL 格式问题
+    if (apiUrl.includes(':///') || apiUrl.length < 15) {
+      throw new Error(`Invalid API URL format: ${apiUrl}`);
+    }
+
+    console.log('[Proxy] === Forward Request ===');
+    console.log('[Proxy] Target URL:', apiUrl);
+    console.log('[Proxy] Method:', req.method);
+    console.log('[Proxy] Request body length:', req.body?.length || 0);
+    console.log('[Proxy] Request body preview:', req.body?.substring(0, 200) || '(no body)');
+
+    const filteredHeaders = this.filterHeaders(req.headers);
+    console.log('[Proxy] Filtered headers:', JSON.stringify(filteredHeaders, null, 2));
+
     const https = await import('https');
 
     return new Promise((resolve, reject) => {
-      const url = new URL(apiUrl);
+      let url;
+      try {
+        url = new URL(apiUrl);
+      } catch (error) {
+        return reject(new Error(`Failed to parse API URL: ${apiUrl} - ${error.message}`));
+      }
+
       const options = {
         method: req.method,
-        headers: this.filterHeaders(req.headers),
+        headers: filteredHeaders,
         timeout: this.config.timeout || 120000
       };
 
@@ -191,19 +379,143 @@ export class ProxyServer {
       }
 
       const upstreamReq = https.request(url, options, (upstreamRes) => {
-        let data = [];
+        // 检测是否为流式响应（SSE）
+        const contentType = upstreamRes.headers['content-type'] || '';
+        const isStreaming = contentType.includes('text/event-stream');
 
-        upstreamRes.on('data', (chunk) => data.push(chunk));
-        upstreamRes.on('end', () => {
-          resolve({
-            statusCode: upstreamRes.statusCode,
-            headers: upstreamRes.headers,
-            body: Buffer.concat(data).toString()
+        console.log('[Proxy] === Response Headers ===');
+        console.log('[Proxy] Status code:', upstreamRes.statusCode);
+        console.log('[Proxy] Content-Type:', contentType);
+        console.log('[Proxy] Is streaming:', isStreaming);
+
+        if (isStreaming && res) {
+          // 流式转发模式
+          console.log('[Proxy] Using streaming mode');
+
+          // 转发状态码和头部
+          res.writeHead(upstreamRes.statusCode, upstreamRes.headers);
+
+          // 收集 usage 信息的缓冲区
+          let usageData = null;
+          let buffer = '';
+
+          // 监听数据块
+          upstreamRes.on('data', (chunk) => {
+            // 转发数据给客户端
+            res.write(chunk);
+
+            // 尝试收集 usage 信息
+            buffer += chunk.toString();
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || ''; // 保留不完整的行
+
+            for (const line of lines) {
+              if (line.startsWith('data: ')) {
+                try {
+                  const dataStr = line.substring(6);
+                  const data = JSON.parse(dataStr);
+
+                  // 调试：显示所有事件类型
+                  if (data.type) {
+                    console.log('[Proxy] SSE event type:', data.type);
+                  }
+
+                  // 收集模型名
+                  if (!this.collectedModel) {
+                    if (data.model) {
+                      this.collectedModel = data.model;
+                      console.log('[Proxy] ✓ Found model:', data.model);
+                    } else if (data.message && data.message.model) {
+                      this.collectedModel = data.message.model;
+                    }
+                  }
+
+                  // 检查多种可能的 usage 位置
+                  // 只在 message_stop 事件中提取最终 usage
+                  if (data.type === 'message_stop' && data.usage) {
+                    usageData = { ...data.usage }; // 复制，避免引用问题
+                    console.log('[Proxy] ✓ Found usage data (message_stop):', usageData);
+                  }
+                  // 其他地方也有 usage 时记录但不覆盖
+                  else if (data.usage && !usageData) {
+                    usageData = { ...data.usage };
+                    console.log('[Proxy] ✓ Found usage data (early):', usageData);
+                  }
+                } catch (e) {
+                  // 忽略解析错误
+                }
+              }
+            }
           });
-        });
+
+          upstreamRes.on('end', () => {
+            // 结束响应
+            res.end();
+            console.log('[Proxy] ========== Streaming completed ==========');
+            console.log('[Proxy] Usage data collected:', usageData);
+            console.log('[Proxy] Model collected:', this.collectedModel);
+
+            // 构造包含 usage 的响应体（用于 Token 提取）
+            let syntheticBody = null;
+            if (usageData || this.collectedModel) {
+              syntheticBody = JSON.stringify({
+                usage: usageData,
+                model: this.collectedModel || 'streaming',
+                type: 'message_stop'
+              });
+              console.log('[Proxy] Synthetic body created, length:', syntheticBody.length);
+            } else {
+              console.log('[Proxy] No usage data found, body will be null');
+            }
+
+            const result = {
+              statusCode: upstreamRes.statusCode,
+              headers: upstreamRes.headers,
+              body: syntheticBody,
+              streamed: true,
+              usage: usageData
+            };
+            console.log('[Proxy] Resolving with streamed=true, usage=', !!usageData, ', model=', this.collectedModel);
+            resolve(result);
+          });
+
+          upstreamRes.on('error', (error) => {
+            console.error('[Proxy] Streaming error:', error.message);
+            // 确保响应结束
+            if (!res.writableEnded) {
+              res.end();
+            }
+            reject(error);
+          });
+        } else {
+          // 非流式模式：收集完整响应体
+          console.log('[Proxy] Using buffered mode');
+          let data = [];
+
+          upstreamRes.on('data', (chunk) => data.push(chunk));
+          upstreamRes.on('end', () => {
+            const body = Buffer.concat(data).toString();
+
+            console.log('[Proxy] === Response Received ===');
+            console.log('[Proxy] Response body length:', body.length);
+            console.log('[Proxy] Response body preview:', body.substring(0, 500));
+
+            resolve({
+              statusCode: upstreamRes.statusCode,
+              headers: upstreamRes.headers,
+              body: body,
+              streamed: false
+            });
+          });
+        }
       });
 
-      upstreamReq.on('error', reject);
+      upstreamReq.on('error', (error) => {
+        console.log('[Proxy] === Request Error ===');
+        console.log('[Proxy] Error:', error.message);
+        console.log('[Proxy] Error code:', error.code);
+        reject(error);
+      });
 
       if (req.body) {
         upstreamReq.write(req.body);
@@ -234,10 +546,21 @@ export class ProxyServer {
   sendResponse(res, response, startTime, isCached = false) {
     const duration = Date.now() - startTime;
 
-    res.writeHead(response.statusCode, response.headers);
-    res.end(response.body);
+    // 验证响应对象
+    if (!response || typeof response !== 'object') {
+      this.logger.error('Invalid response object in sendResponse');
+      this.sendError(res, 500, 'Internal Server Error');
+      return;
+    }
 
-    this.logger.logResponse(null, { statusCode: response.statusCode }, '', duration);
+    const statusCode = response.statusCode || 200;
+    const headers = response.headers || {};
+    const body = response.body || '';
+
+    res.writeHead(statusCode, headers);
+    res.end(body);
+
+    this.logger.logResponse(null, { statusCode }, '', duration);
     if (isCached) {
       this.metrics.recordCacheHit();
     } else {
@@ -273,6 +596,28 @@ export class ProxyServer {
   }
 
   /**
+   * 读取请求体
+   */
+  async readRequestBody(req) {
+    return new Promise((resolve, reject) => {
+      let data = [];
+
+      req.on('data', (chunk) => {
+        data.push(chunk);
+      });
+
+      req.on('end', () => {
+        const body = Buffer.concat(data).toString();
+        resolve(body);
+      });
+
+      req.on('error', (error) => {
+        reject(error);
+      });
+    });
+  }
+
+  /**
    * 发送健康检查
    */
   sendHealthCheck(res) {
@@ -290,5 +635,59 @@ export class ProxyServer {
    */
   generateRequestId() {
     return Math.random().toString(36).substring(2, 10);
+  }
+
+  /**
+   * 将 Token 提取任务加入队列
+   */
+  async enqueueTokenExtraction(response, parsedUrl, req) {
+    try {
+      // 从请求头获取 session_id
+      const sessionId = req?.headers?.['x-claude-code-session-id'] || parsedUrl.sessionId || null;
+
+      // 解析实际的 model_name
+      let modelName = 'unknown';
+      try {
+        if (response.usage && response.usage.model) {
+          modelName = response.usage.model;
+        } else if (response.body) {
+          const parsed = JSON.parse(response.body);
+          if (parsed.model) {
+            modelName = parsed.model;
+          } else if (parsed.usage && parsed.usage.model) {
+            modelName = parsed.usage.model;
+          }
+        }
+      } catch (e) {
+        // 保持为 'unknown'
+      }
+
+      // 获取正确的 workspace_id
+      const workspace = parsedUrl.workspace || 'default';
+
+      const taskData = {
+        type: 'token_extraction',
+        response: {
+          response_body: response.body,
+          url: parsedUrl.apiUrl,
+          model_name: modelName  // 传递实际的模型名
+        },
+        configName: parsedUrl.configName,
+        workspace: workspace,
+        sessionId: sessionId
+      };
+
+      const debugMsg = `[Proxy] Enqueueing token extraction: config=${parsedUrl.configName}, workspace=${workspace}, model=${modelName}, session=${sessionId?.substring(0, 8)}...`;
+      console.log(debugMsg);
+
+      await this.queue.enqueue(taskData);
+
+      const successMsg = `[Proxy] ✓ Token extraction task enqueued`;
+      console.log(successMsg);
+    } catch (queueError) {
+      // 队列入队失败不影响响应，只记录错误
+      const errMsg = `[Proxy] Token extraction enqueue error: ${queueError.message}`;
+      console.error(errMsg);
+    }
   }
 }

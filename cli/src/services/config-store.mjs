@@ -4,17 +4,29 @@ import { join } from 'path';
 import { GNCDB } from './gnc-db.mjs';
 import { ConfigDB } from './config-db.mjs';
 import { ConfigBuilder } from './config-builder.mjs';
-import { platform } from '../platform/index.mjs';
 
 export class ConfigStore {
   constructor(dbPath = null) {
     this.gncDB = new GNCDB(dbPath);
+    this.dbReady = false;
+    this.configDB = null;
+    this._initPromise = this._init();
+  }
+
+  async _init() {
+    await this.gncDB.ready();
     this.configDB = new ConfigDB(this.gncDB.db);
-    this.configsDir = join(platform().getConfigDir(), 'configs');
-    this.defaultFile = join(platform().getConfigDir(), 'default');
+    this.dbReady = true;
+  }
+
+  async _ensureReady() {
+    if (!this.dbReady) {
+      await this._initPromise;
+    }
   }
 
   async getAll() {
+    await this._ensureReady();
     const dbConfigs = this.configDB.getAll();
     return dbConfigs.map(cfg => ({
       name: cfg.name,
@@ -23,6 +35,7 @@ export class ConfigStore {
   }
 
   async get(name) {
+    await this._ensureReady();
     const dbConfig = this.configDB.getByName(name);
     if (!dbConfig) {
       throw new Error(`配置不存在: ${name}`);
@@ -31,11 +44,13 @@ export class ConfigStore {
   }
 
   async exists(name) {
+    await this._ensureReady();
     const config = this.configDB.getByName(name);
     return !!config;
   }
 
   async getDefault() {
+    await this._ensureReady();
     const config = this.configDB.getDefault();
     if (config) {
       return config.name;
@@ -46,17 +61,32 @@ export class ConfigStore {
   }
 
   async setDefault(name) {
+    await this._ensureReady();
     this.configDB.setDefault(name);
+    await this.gncDB.save();
   }
 
   async writeTempConfig(config) {
     const { tmpdir } = await import('os');
     const tmpFile = join(tmpdir(), `gnc-settings-${process.pid}.json`);
     await writeFile(tmpFile, JSON.stringify(config, null, 2), 'utf-8');
+
+    // 打印临时配置文件信息
+    console.log('\n========== 临时配置文件 ==========');
+    console.log('路径:', tmpFile);
+    console.log('内容:', JSON.stringify(config, null, 2));
+    console.log('==================================\n');
+
     return tmpFile;
   }
 
   close() {
-    this.gncDB.close();
+    if (this._saveTimer) {
+      clearInterval(this._saveTimer);
+      this._saveTimer = null;
+    }
+    if (this.gncDB) {
+      this.gncDB.close();
+    }
   }
 }

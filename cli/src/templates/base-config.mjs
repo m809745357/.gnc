@@ -34,6 +34,12 @@ export const BASE_CONFIG_TEMPLATE = {
         "type": "command",
         "command": "{{GNC_HOOK_NOTIFY}}"
       }]
+    }],
+    "UserPromptSubmit": [{
+      "hooks": [{
+        "type": "command",
+        "command": "{{GNC_HOOK_DIALOGUE}}"
+      }]
     }]
   },
   "includeCoAuthoredBy": false,

@@ -1,19 +1,26 @@
 // cli/src/services/config-builder.mjs
 import { BASE_CONFIG_TEMPLATE } from '../templates/base-config.mjs';
 import { platform } from '../platform/index.mjs';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 export class ConfigBuilder {
   static buildHooksPaths() {
-    const configDir = platform().getConfigDir();
+    const homeDir = platform().getHomeDir();
     const nodePath = platform().getNodePath();
+    const gncPath = process.argv[1] || 'gnc'; // 获取当前 gnc 可执行文件路径
 
     // 使用 JSON.stringify 自动转义特殊字符
-    const escapedConfigDir = JSON.stringify(configDir).slice(1, -1);
     const escapedNodePath = JSON.stringify(nodePath).slice(1, -1);
+    const escapedGncPath = JSON.stringify(gncPath).slice(1, -1);
 
     return {
-      '{{GNC_HOOK_NOTIFY}}': `powershell -ExecutionPolicy Bypass -File "${escapedConfigDir}/scripts/notify-hook.ps1" -Workspace {{cwd}}`,
-      '{{GNC_HUD_COMMAND}}': `"${escapedNodePath}" "${escapedConfigDir}/plugins/cache/claude-hud/claude-hud/0.0.7/dist/index.js"`
+      '{{GNC_HOOK_NOTIFY}}': `"${escapedGncPath}" notify`,
+      '{{GNC_HOOK_DIALOGUE}}': `"${escapedGncPath}" dialogue`,
+      '{{GNC_HUD_COMMAND}}': `"${escapedNodePath}" "${homeDir}/.claude/plugins/cache/claude-hud/claude-hud/0.0.7/dist/index.js"`
     };
   }
 

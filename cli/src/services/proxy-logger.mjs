@@ -1,12 +1,38 @@
 // cli/src/services/proxy-logger.mjs
 import chalk from 'chalk';
 import { RequestSanitizer } from '../utils/proxy-sanitizer.mjs';
+import { join } from 'path';
+import { homedir } from 'os';
+import { appendFileSync, existsSync, mkdirSync } from 'fs';
 
 export class ProxyLogger {
   constructor(options = {}) {
     this.enabled = options.enabled ?? true;
     this.level = options.level || 'info';
     this.includeBody = options.includeBody || false;
+    this.logToFile = options.logToFile ?? true;
+
+    // 设置日志文件路径
+    if (this.logToFile) {
+      const logDir = join(homedir(), '.gnc', 'logs');
+      if (!existsSync(logDir)) {
+        mkdirSync(logDir, { recursive: true });
+      }
+      this.logFilePath = join(logDir, 'proxy-debug.log');
+    }
+  }
+
+  /**
+   * 写入日志到文件
+   */
+  writeToFile(message) {
+    if (!this.logToFile || !this.logFilePath) return;
+    try {
+      const timestamp = new Date().toISOString();
+      appendFileSync(this.logFilePath, `[${timestamp}] ${message}\n`);
+    } catch (error) {
+      // 忽略写入错误，避免日志系统本身的问题
+    }
   }
 
   /**
@@ -27,8 +53,10 @@ export class ProxyLogger {
 
     const sanitized = RequestSanitizer.sanitizeForLogging(req);
     const levelColor = this.getLevelColor('info');
+    const logMessage = `[Request ${requestId}] ${req.method} ${sanitized.url}`;
 
-    console.log(`${chalk.gray('[')}${levelColor}[Request ${requestId}]${chalk.gray(']')} ${req.method} ${sanitized.url}`);
+    console.log(`${chalk.gray('[')}${levelColor}${logMessage}${chalk.gray(']')}`);
+    this.writeToFile(logMessage);
   }
 
   /**
@@ -39,8 +67,10 @@ export class ProxyLogger {
 
     const statusColor = this.getStatusColor(res.statusCode);
     const durationStr = duration ? ` (${duration}ms)` : '';
+    const logMessage = `[${res.statusCode}] ${requestId}${durationStr}`;
 
-    console.log(`${chalk.gray('[')}${statusColor}[${res.statusCode}${chalk.gray(']')} ${requestId}${durationStr}`);
+    console.log(`${chalk.gray('[')}${statusColor}${logMessage}${chalk.gray(']')}`);
+    this.writeToFile(logMessage);
   }
 
   /**
@@ -48,7 +78,9 @@ export class ProxyLogger {
    */
   logCacheHit(requestId) {
     if (!this.enabled) return;
+    const logMessage = `CACHE HIT ${requestId}`;
     console.log(`${chalk.gray('[')}${chalk.green('CACHE HIT')}${chalk.gray(']')} ${requestId}`);
+    this.writeToFile(logMessage);
   }
 
   /**
@@ -57,10 +89,12 @@ export class ProxyLogger {
   logError(message, error, requestId) {
     if (!this.enabled || !this.shouldLog('error')) return;
 
+    const logMessage = `${requestId}: ${message}${error?.message ? ' - ' + error.message : ''}`;
     console.error(`${chalk.red('ERROR')} ${requestId}: ${message}`);
     if (error && error.message) {
       console.error(`  ${chalk.gray(error.message)}`);
     }
+    this.writeToFile(`ERROR ${logMessage}`);
   }
 
   /**
@@ -100,5 +134,37 @@ export class ProxyLogger {
    */
   shouldLog(level) {
     return ProxyLogger.LEVELS[level] >= ProxyLogger.LEVELS[this.level];
+  }
+
+  /**
+   * 记录 info 信息
+   */
+  info(message) {
+    if (!this.enabled || !this.shouldLog('info')) return;
+    console.log(`${chalk.blue('INFO')} ${message}`);
+  }
+
+  /**
+   * 记录 warning 信息
+   */
+  warn(message) {
+    if (!this.enabled || !this.shouldLog('warn')) return;
+    console.log(`${chalk.yellow('WARN')} ${message}`);
+  }
+
+  /**
+   * 记录 error 信息
+   */
+  error(message) {
+    if (!this.enabled || !this.shouldLog('error')) return;
+    console.error(`${chalk.red('ERROR')} ${message}`);
+  }
+
+  /**
+   * 记录 debug 信息
+   */
+  debug(message) {
+    if (!this.enabled || !this.shouldLog('debug')) return;
+    console.log(`${chalk.dim('DEBUG')} ${message}`);
   }
 }
