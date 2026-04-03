@@ -1,0 +1,35 @@
+# GNC 配置文件
+# 将此文件复制到: ~/.gnc/config.yaml
+
+mysql:
+  # MySQL 服务器地址
+  host: localhost
+
+  # MySQL 端口
+  port: 3306
+
+  # MySQL 用户名
+  user: gnc_user
+
+  # MySQL 密码
+  password: your_password_here
+
+  # 数据库名称
+  database: gnc_database
+
+  # 连接池配置
+  pool:
+    # 最大连接数
+    connectionLimit: 10
+
+    # 队列限制（0 = 无限制）
+    queueLimit: 0
+
+    # 等待可用连接
+    waitForConnections: true
+
+    # 启用 TCP KeepAlive
+    enableKeepAlive: true
+
+    # KeepAlive 初始延迟（毫秒）
+    keepAliveInitialDelay: 0
