@@ -71,6 +71,13 @@
                 <div class="nav-link-indicator"></div>
               </RouterLink>
               <RouterLink
+                to="/terminal"
+                class="nav-link"
+              >
+                <span class="relative z-10">TERMINAL</span>
+                <div class="nav-link-indicator"></div>
+              </RouterLink>
+              <RouterLink
                 to="/notifications"
                 class="nav-link"
               >
