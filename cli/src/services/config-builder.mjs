@@ -18,8 +18,8 @@ export class ConfigBuilder {
     const escapedGncPath = JSON.stringify(gncPath).slice(1, -1);
 
     return {
-      '{{GNC_HOOK_NOTIFY}}': `"${escapedGncPath}" notify`,
-      '{{GNC_HOOK_DIALOGUE}}': `"${escapedGncPath}" dialogue`,
+      '{{GNC_HOOK_NOTIFY}}': `"${escapedGncPath}" hook notify`,
+      '{{GNC_HOOK_DIALOGUE}}': `"${escapedGncPath}" hook dialogue`,
       '{{GNC_HUD_COMMAND}}': `"${escapedNodePath}" "${homeDir}/.claude/plugins/cache/claude-hud/claude-hud/0.0.7/dist/index.js"`
     };
   }

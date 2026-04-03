@@ -11,7 +11,7 @@ import { ProxyMetrics } from './proxy-metrics.mjs';
 import { RequestSanitizer } from '../utils/proxy-sanitizer.mjs';
 import { ProxyDB } from './proxy-db.mjs';
 import { ConfigStore } from './config-store.mjs';
-import { PIDManager } from '../utils/pid-manager.mjs';
+import { PidManager } from '../utils/port-checker.mjs';
 
 /**
  * 代理服务器核心
@@ -22,6 +22,9 @@ export class ProxyServer {
     this.configName = configName;
     this.server = null;
     this.activeRequests = 0;
+
+    // PID 管理器
+    this.pidManager = new PidManager(`proxy-server-${config.port}`);
 
     // 初始化组件
     this.db = new ProxyDB();
@@ -35,6 +38,34 @@ export class ProxyServer {
 
     // 流式响应数据收集
     this.collectedModel = null;
+
+    // 注册信号处理器
+    this.setupSignalHandlers();
+  }
+
+  /**
+   * 设置信号处理器
+   */
+  setupSignalHandlers() {
+    const signals = ['SIGINT', 'SIGTERM', 'exit'];
+    signals.forEach(signal => {
+      process.on(signal, () => {
+        this.logger.info(`收到 ${signal} 信号，正在关闭代理服务器...`);
+        this.cleanupPidFile();
+        process.exit(0);
+      });
+    });
+  }
+
+  /**
+   * 清理 PID 文件
+   */
+  async cleanupPidFile() {
+    try {
+      await this.pidManager.removePid();
+    } catch (err) {
+      console.error('清理 PID 文件失败:', err.message);
+    }
   }
 
   /**
@@ -50,24 +81,27 @@ export class ProxyServer {
     // 启动队列工作池
     this.queue.startWorkers();
 
+    // 写入 PID 文件
+    await this.pidManager.writePid(process.pid);
+
     return new Promise((resolve, reject) => {
       try {
         this.server = createHttpServer((req, res) => this.handleRequest(req, res));
 
-        this.server.listen(this.config.port, async () => {
-          // 写入 PID 文件
-          await PIDManager.write('proxy-server', process.pid);
+        this.server.listen(this.config.port, () => {
           this.logger.info(`Proxy server started on port ${this.config.port}`);
           resolve(true);
         });
 
         this.server.on('error', (error) => {
           this.logger.error(`Server error: ${error.message}`);
+          this.cleanupPidFile();
           reject(error);
         });
 
       } catch (error) {
         this.logger.error(`Failed to start server: ${error.message}`);
+        this.cleanupPidFile();
         reject(error);
       }
     });
@@ -87,7 +121,7 @@ export class ProxyServer {
 
       this.server.close(async () => {
         // 删除 PID 文件
-        await PIDManager.remove('proxy-server');
+        await this.cleanupPidFile();
         this.db.close();
         this.logger.info('Proxy server stopped');
         resolve();

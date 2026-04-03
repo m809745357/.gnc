@@ -27,7 +27,14 @@ export class ConfigStore {
 
   async getAll() {
     await this._ensureReady();
-    const dbConfigs = this.configDB.getAll();
+    const dbConfigs = await this.configDB.getAll();
+
+    // 确保返回的是数组
+    if (!Array.isArray(dbConfigs)) {
+      console.error('[DEBUG] getAll 返回的不是数组:', typeof dbConfigs, dbConfigs);
+      return [];
+    }
+
     return dbConfigs.map(cfg => ({
       name: cfg.name,
       model: cfg.default_model
@@ -36,7 +43,7 @@ export class ConfigStore {
 
   async get(name) {
     await this._ensureReady();
-    const dbConfig = this.configDB.getByName(name);
+    const dbConfig = await this.configDB.getByName(name);
     if (!dbConfig) {
       throw new Error(`配置不存在: ${name}`);
     }
@@ -45,18 +52,18 @@ export class ConfigStore {
 
   async exists(name) {
     await this._ensureReady();
-    const config = this.configDB.getByName(name);
+    const config = await this.configDB.getByName(name);
     return !!config;
   }
 
   async getDefault() {
     await this._ensureReady();
-    const config = this.configDB.getDefault();
+    const config = await this.configDB.getDefault();
     if (config) {
       return config.name;
     }
     // 如果没有设置默认配置，返回第一个可用配置
-    const all = this.configDB.getAll();
+    const all = await this.configDB.getAll();
     return all.length > 0 ? all[0].name : null;
   }
 
