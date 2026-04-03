@@ -537,7 +537,7 @@ async function loadSessions() {
 .session-tab-add {
   padding: 0.5rem 1rem;
   font-size: 0.875rem;
-  font-mono;
+  font-family: var(--gnc-font-mono);
   color: #6b7280;
   border: 1px dashed rgba(0, 240, 255, 0.3);
   border-radius: 0.375rem 0.375rem 0 0;
