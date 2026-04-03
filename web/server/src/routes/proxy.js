@@ -5,6 +5,7 @@
 
 const express = require('express');
 const router = express.Router();
+const { getPool } = require('../db/pool');
 
 /**
  * Token 提取规则配置
@@ -125,18 +126,25 @@ router.post('/proxy/log', async (req, res) => {
 
     // 如果提取到 token 数据，记录到数据库
     if (tokenData && (tokenData.input_tokens > 0 || tokenData.output_tokens > 0)) {
-      const db = require('../db/sqlite');
+      const pool = getPool();
 
-      await db.insertTokenUsage({
-        workspace_id: logEntry.metadata?.workspace_id || 'unknown',
-        config_name: logEntry.metadata?.gnc_config || 'default',
-        model_name: tokenData.model,
-        event_type: 'response',
-        input_tokens: tokenData.input_tokens,
-        output_tokens: tokenData.output_tokens,
-        total_tokens: tokenData.total_tokens,
-        estimated_cost: 0 // TODO: 根据模型计算
-      });
+      await pool.execute(
+        `INSERT INTO token_usage (
+          workspace_id, config_name, model_name, session_id,
+          input_tokens, output_tokens, total_tokens,
+          event_type
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          logEntry.metadata?.workspace_id || 'unknown',
+          logEntry.metadata?.gnc_config || 'default',
+          tokenData.model,
+          logEntry.metadata?.session_id || null,
+          tokenData.input_tokens,
+          tokenData.output_tokens,
+          tokenData.total_tokens,
+          'api_call'
+        ]
+      );
 
       console.log(`[Proxy] Recorded: ${tokenData.input_tokens} in, ${tokenData.output_tokens} out`);
     }

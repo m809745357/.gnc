@@ -47,8 +47,8 @@ router.get('/workspaces', async (req, res) => {
       description: w.description,
       configName: w.config_name,
       isActive: w.is_active === 1,
-      createdAt: new Date(w.created_at * 1000).toISOString(),
-      updatedAt: new Date(w.updated_at * 1000).toISOString()
+      createdAt: new Date(w.created_at).toISOString(),
+      updatedAt: new Date(w.updated_at).toISOString()
     }));
 
     res.json(result);
@@ -136,7 +136,7 @@ router.post('/workspaces', async (req, res) => {
 
     await db.execute(`
       INSERT INTO workspaces (id, name, path, shell, description, config_name, is_active, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, FROM_UNIXTIME(?), FROM_UNIXTIME(?))
     `, [
       id,
       name.trim(),
@@ -214,8 +214,8 @@ router.get('/workspaces/:id', async (req, res) => {
       description: w.description,
       configName: w.config_name,
       isActive: w.is_active === 1,
-      createdAt: new Date(w.created_at * 1000).toISOString(),
-      updatedAt: new Date(w.updated_at * 1000).toISOString()
+      createdAt: new Date(w.created_at).toISOString(),
+      updatedAt: new Date(w.updated_at).toISOString()
     };
 
     res.json(workspace);
@@ -341,7 +341,7 @@ router.put('/workspaces/:id', async (req, res) => {
     });
   }
 
-  updates.push('updated_at = strftime(\'%s\', \'now\')');
+  updates.push('updated_at = NOW()');
   params.push(id);
 
   try {
@@ -363,8 +363,8 @@ router.put('/workspaces/:id', async (req, res) => {
       description: w.description,
       configName: w.config_name,
       isActive: w.is_active === 1,
-      createdAt: new Date(w.created_at * 1000).toISOString(),
-      updatedAt: new Date(w.updated_at * 1000).toISOString()
+      createdAt: new Date(w.created_at).toISOString(),
+      updatedAt: new Date(w.updated_at).toISOString()
     };
 
     res.json(workspace);

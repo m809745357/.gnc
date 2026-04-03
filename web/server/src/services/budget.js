@@ -128,11 +128,11 @@ async function setBudget(data) {
         data.is_enabled !== undefined ? (data.is_enabled ? 1 : 0) : 1
       ]);
 
-      log('INFO', 'Budget created', { id: result.lastInsertRowid, config_name: data.config_name });
+      log('INFO', 'Budget created', { id: result.insertId, config_name: data.config_name });
       return {
         success: true,
         action: 'created',
-        id: result.lastInsertRowid
+        id: result.insertId
       };
     }
   } catch (err) {

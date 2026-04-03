@@ -57,11 +57,11 @@ async function recordTokenUsage(data) {
     // 更新每日汇总
     await updateDailyStats(data.config_name, data.total_tokens || 0, data.estimated_cost || 0, data.event_type === 'session_end' ? 1 : 0);
 
-    log('INFO', 'Token usage recorded', { id: result.lastInsertRowid, config_name: data.config_name });
+    log('INFO', 'Token usage recorded', { id: result.insertId, config_name: data.config_name });
 
     return {
       success: true,
-      id: result.lastInsertRowid
+      id: result.insertId
     };
   } catch (err) {
     log('ERROR', 'Failed to record token usage', { error: err.message, data });
@@ -98,11 +98,11 @@ async function updateDailyStats(configName, totalTokens, estimatedCost, sessionC
       WHERE date = ? AND config_name = ?
     `, [totalTokens, estimatedCost || 0, sessionCount, today, configName]);
   } else {
-    // 插入新记录 - 直接使用值而不是占位符
+    // 插入新记录 - 使用参数化查询防止 SQL 注入
     await db.execute(`
       INSERT INTO daily_stats (date, config_name, total_tokens, estimated_cost, sessions_count)
-      VALUES ('${today}', '${configName}', ${totalTokens}, ${estimatedCost || 0}, ${sessionCount})
-    `);
+      VALUES (?, ?, ?, ?, ?)
+    `, [today, configName, totalTokens, estimatedCost || 0, sessionCount]);
   }
 }
 
@@ -130,16 +130,28 @@ async function getSummary(options = {}) {
     ORDER BY date DESC
   `, [startDate.toISOString()]);
 
-  // 按周期聚合
+  // 按周期聚合，并转换为正确的类型
   const aggregated = aggregateByPeriod(summary, period);
 
+  // 计算 total（确保数值相加而非字符串拼接）
+  const total = {
+    total_tokens: summary.reduce((sum, r) => sum + Number(r.total_tokens || 0), 0),
+    total_cost: summary.reduce((sum, r) => sum + Number(r.estimated_cost || 0), 0),
+    sessions: summary.reduce((sum, r) => sum + Number(r.sessions_count || 0), 0)
+  };
+
+  // 格式化 summary 中的数据
+  const formattedSummary = aggregated.map(item => ({
+    date: new Date(item.date).toISOString(),
+    config_name: item.config_name,
+    total_tokens: Number(item.total_tokens || 0),
+    estimated_cost: item.estimated_cost ? Number(item.estimated_cost) : null,
+    sessions_count: Number(item.sessions_count || 0)
+  }));
+
   return {
-    summary: aggregated,
-    total: {
-      total_tokens: summary.reduce((sum, r) => sum + (r.total_tokens || 0), 0),
-      total_cost: summary.reduce((sum, r) => sum + (r.estimated_cost || 0), 0),
-      sessions: summary.reduce((sum, r) => sum + (r.sessions_count || 0), 0)
-    }
+    summary: formattedSummary,
+    total
   };
 }
 
@@ -169,13 +181,19 @@ async function getSummaryByConfig(configName, options = {}) {
 
   const stats = await db.query(queryStr, params);
 
+  // 格式化 stats 并计算 total
   return {
     config_name: configName,
-    stats,
+    stats: stats.map(s => ({
+      ...s,
+      total_tokens: Number(s.total_tokens || 0),
+      estimated_cost: s.estimated_cost ? Number(s.estimated_cost) : null,
+      sessions_count: Number(s.sessions_count || 0)
+    })),
     total: {
-      total_tokens: stats.reduce((sum, s) => sum + (s.total_tokens || 0), 0),
-      total_cost: stats.reduce((sum, s) => sum + (s.estimated_cost || 0), 0),
-      sessions: stats.reduce((sum, s) => sum + (s.sessions_count || 0), 0)
+      total_tokens: stats.reduce((sum, s) => sum + Number(s.total_tokens || 0), 0),
+      total_cost: stats.reduce((sum, s) => sum + Number(s.estimated_cost || 0), 0),
+      sessions: stats.reduce((sum, s) => sum + Number(s.sessions_count || 0), 0)
     }
   };
 }
@@ -205,7 +223,13 @@ async function getTrend(options = {}) {
     ORDER BY period DESC
   `, [startDate.toISOString()]);
 
-  return result;
+  // 格式化返回数据
+  return result.map(item => ({
+    period: item.period,
+    total_tokens: Number(item.total_tokens || 0),
+    estimated_cost: item.estimated_cost ? Number(item.estimated_cost) : null,
+    sessions_count: Number(item.sessions_count || 0)
+  }));
 }
 
 /**
@@ -239,7 +263,14 @@ async function getRecords(options = {}) {
 
   const records = await db.query(queryStr, params);
 
-  return records;
+  // 格式化数值字段
+  return records.map(r => ({
+    ...r,
+    input_tokens: Number(r.input_tokens || 0),
+    output_tokens: Number(r.output_tokens || 0),
+    total_tokens: Number(r.total_tokens || 0),
+    estimated_cost: r.estimated_cost ? Number(r.estimated_cost) : null
+  }));
 }
 
 /**

@@ -2,16 +2,18 @@
  * Dialogue Database Service Tests
  */
 
-const { initDB, closeDB } = require('../db/sqlite');
+// 已迁移到 MySQL，测试需要使用测试数据库
+// TODO: 配置 MySQL 测试环境
+
 const dialogueDB = require('./dialogueDB');
 
 async function runTests() {
   console.log('Testing dialogueDB service...\n');
+  console.log('NOTE: Tests paused - needs MySQL test database configuration\n');
 
   try {
-    // 初始化测试数据库（使用临时文件）
-    const testDbPath = 'C:/Users/Administrator/.gnc/data/test-dialogue-stats.db';
-    await initDB(testDbPath);
+    // TODO: 配置测试数据库连接
+    // const testDbConfig = { ... };
 
     // Test 1: insertDialogue
     console.log('1. Testing insertDialogue:');

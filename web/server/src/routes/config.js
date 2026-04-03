@@ -149,7 +149,7 @@ router.post('/configs', async (req, res) => {
         id, name, display_name, website, auth_token, base_url,
         haiku_model, opus_model, sonnet_model, reasoning_model, default_model,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, FROM_UNIXTIME(?), FROM_UNIXTIME(?))
     `, [
       id,
       name,
@@ -221,7 +221,7 @@ router.put('/configs/:name', async (req, res) => {
         sonnet_model = ?,
         reasoning_model = ?,
         default_model = ?,
-        updated_at = strftime('%s', 'now')
+        updated_at = NOW()
       WHERE name = ?
     `, [
       content.displayName || name,
@@ -332,8 +332,9 @@ router.put('/default', async (req, res) => {
 
     // 设置默认配置
     await db.execute(`
-      INSERT OR REPLACE INTO default_config (id, config_name, updated_at)
-      VALUES (1, ?, strftime('%s', 'now'))
+      INSERT INTO default_config (id, config_name, updated_at)
+      VALUES (1, ?, NOW())
+      ON DUPLICATE KEY UPDATE config_name = VALUES(config_name), updated_at = VALUES(updated_at)
     `, [name.trim()]);
 
     res.json({ name: name.trim() });
