@@ -37,44 +37,143 @@
             </div>
 
             <!-- 内容 -->
-            <div class="p-8 flex-1 overflow-auto relative">
-              <div v-if="loading" class="absolute inset-0 flex items-center justify-center bg-[#0d1525]/90 z-10">
-                <div class="relative">
-                  <div class="w-12 h-12 border-4 border-[#00f0ff]/20 rounded-full animate-spin"></div>
-                  <div class="absolute top-0 left-0 w-12 h-12 border-4 border-[#00f0ff] rounded-full animate-spin border-t-transparent"></div>
-                </div>
-              </div>
-
-              <div v-else class="space-y-6">
+            <div class="p-8 flex-1 overflow-auto">
+              <div class="space-y-5">
                 <!-- 配置名称 -->
                 <div>
-                  <label class="block text-sm font-mono mb-3 text-[#00f0ff]/80 flex items-center gap-2">
+                  <label class="block text-sm font-mono mb-2 text-[#00f0ff]/80 flex items-center gap-2">
                     <span class="text-[#00f0ff]">&gt;</span>
                     CONFIG_NAME
                   </label>
-                  <div class="relative">
-                    <input
-                      v-model="name"
-                      type="text"
-                      placeholder="my-config"
-                      class="w-full px-4 py-3 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono placeholder-gray-600 transition-colors"
-                    />
-                    <div class="absolute bottom-0 left-0 right-0 h-[1px] bg-gradient-to-r from-[#00f0ff]/30 via-transparent to-transparent"></div>
-                  </div>
-                  <p class="text-xs text-gray-500 mt-2 font-mono flex items-center gap-2">
-                    <span class="text-[#00f0ff]/60">&gt;</span>
-                    Only letters, numbers, - and _ are supported
-                  </p>
+                  <input
+                    v-model="form.name"
+                    type="text"
+                    placeholder="my-config"
+                    class="w-full px-4 py-2.5 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono placeholder-gray-600 transition-colors"
+                  />
                 </div>
 
-                <!-- 配置内容 -->
+                <!-- 显示名称 -->
                 <div>
-                  <label class="block text-sm font-mono mb-3 text-[#00f0ff]/80 flex items-center gap-2">
+                  <label class="block text-sm font-mono mb-2 text-[#00f0ff]/80 flex items-center gap-2">
                     <span class="text-[#00f0ff]">&gt;</span>
-                    CONFIG_CONTENT_(JSON)
+                    DISPLAY_NAME
                   </label>
-                  <div ref="editorContainer" class="h-80 border border-[#00f0ff]/20 rounded-lg overflow-hidden">
-                    <div class="absolute bottom-0 left-0 right-0 h-[1px] bg-gradient-to-r from-[#00f0ff]/30 via-transparent to-transparent"></div>
+                  <input
+                    v-model="form.displayName"
+                    type="text"
+                    placeholder="My AI Provider"
+                    class="w-full px-4 py-2.5 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono placeholder-gray-600 transition-colors"
+                  />
+                </div>
+
+                <!-- 网站地址 -->
+                <div>
+                  <label class="block text-sm font-mono mb-2 text-[#00f0ff]/80 flex items-center gap-2">
+                    <span class="text-[#00f0ff]">&gt;</span>
+                    WEBSITE_(OPTIONAL)
+                  </label>
+                  <input
+                    v-model="form.website"
+                    type="url"
+                    placeholder="https://example.com"
+                    class="w-full px-4 py-2.5 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono placeholder-gray-600 transition-colors"
+                  />
+                </div>
+
+                <!-- API Token -->
+                <div>
+                  <label class="block text-sm font-mono mb-2 text-[#00f0ff]/80 flex items-center gap-2">
+                    <span class="text-[#00f0ff]">&gt;</span>
+                    AUTH_TOKEN
+                  </label>
+                  <div class="relative">
+                    <input
+                      v-model="form.authToken"
+                      :type="showToken ? 'text' : 'password'"
+                      placeholder="sk-xxx or your-api-token"
+                      class="w-full px-4 py-2.5 pr-20 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono placeholder-gray-600 transition-colors"
+                    />
+                    <button
+                      @click="showToken = !showToken"
+                      class="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1 text-xs font-mono text-[#00f0ff] bg-[#00f0ff]/10 rounded hover:bg-[#00f0ff]/20 transition-colors"
+                    >
+                      {{ showToken ? 'HIDE' : 'SHOW' }}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- API Base URL -->
+                <div>
+                  <label class="block text-sm font-mono mb-2 text-[#00f0ff]/80 flex items-center gap-2">
+                    <span class="text-[#00f0ff]">&gt;</span>
+                    BASE_URL
+                  </label>
+                  <input
+                    v-model="form.baseUrl"
+                    type="url"
+                    placeholder="https://api.example.com/v1"
+                    class="w-full px-4 py-2.5 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono placeholder-gray-600 transition-colors"
+                  />
+                </div>
+
+                <!-- 模型配置 -->
+                <div class="space-y-4 pt-4 border-t border-[#00f0ff]/10">
+                  <h3 class="text-sm font-mono text-[#00f0ff] flex items-center gap-2">
+                    <span class="text-[#00f0ff]">&gt;</span>
+                    MODELS_CONFIGURATION
+                  </h3>
+
+                  <div class="grid grid-cols-2 gap-4">
+                    <div>
+                      <label class="block text-xs font-mono mb-1.5 text-gray-400">DEFAULT_MODEL</label>
+                      <input
+                        v-model="form.models.default"
+                        type="text"
+                        placeholder="claude-sonnet-4-20250514"
+                        class="w-full px-3 py-2 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono text-sm placeholder-gray-600 transition-colors"
+                      />
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-mono mb-1.5 text-gray-400">HAIKU_MODEL_(OPTIONAL)</label>
+                      <input
+                        v-model="form.models.haiku"
+                        type="text"
+                        placeholder="claude-haiku-4-..."
+                        class="w-full px-3 py-2 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono text-sm placeholder-gray-600 transition-colors"
+                      />
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-mono mb-1.5 text-gray-400">SONNET_MODEL_(OPTIONAL)</label>
+                      <input
+                        v-model="form.models.sonnet"
+                        type="text"
+                        placeholder="claude-sonnet-4-..."
+                        class="w-full px-3 py-2 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono text-sm placeholder-gray-600 transition-colors"
+                      />
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-mono mb-1.5 text-gray-400">OPUS_MODEL_(OPTIONAL)</label>
+                      <input
+                        v-model="form.models.opus"
+                        type="text"
+                        placeholder="claude-opus-4-..."
+                        class="w-full px-3 py-2 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono text-sm placeholder-gray-600 transition-colors"
+                      />
+                    </div>
+
+                    <div class="col-span-2">
+                      <label class="block text-xs font-mono mb-1.5 text-gray-400">REASONING_MODEL_(OPTIONAL)</label>
+                      <input
+                        v-model="form.models.reasoning"
+                        type="text"
+                        placeholder="claude-4-..."
+                        class="w-full px-3 py-2 bg-[#0a0e27] border border-[#00f0ff]/20 rounded-lg focus:border-[#00f0ff] focus:outline-none text-white font-mono text-sm placeholder-gray-600 transition-colors"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -113,93 +212,102 @@
 </template>
 
 <script setup>
-import { ref, watch, onBeforeUnmount } from 'vue';
-import * as monaco from 'monaco-editor';
+import { ref, watch } from 'vue';
 
 const props = defineProps(['visible']);
 const emit = defineEmits(['close', 'created']);
 
-const name = ref('');
 const saving = ref(false);
 const errorMsg = ref('');
-const editorContainer = ref(null);
-let editor = null;
+const showToken = ref(false);
 
-const DEFAULT_CONFIG = {
-  $schema: 'https://json.schemastore.org/claude-code-settings.json',
-  model: 'glm-4.7',
-  env: {},
-  permissions: {
-    allow: [],
-    deny: []
+const form = ref({
+  name: '',
+  displayName: '',
+  website: '',
+  authToken: '',
+  baseUrl: '',
+  models: {
+    default: '',
+    haiku: '',
+    sonnet: '',
+    opus: '',
+    reasoning: ''
   }
-};
+});
 
-function initEditor() {
-  if (!editorContainer.value) return;
-
-  // 如果编辑器已存在，先销毁
-  if (editor) {
-    editor.dispose();
-    editor = null;
-  }
-
-  // 重置名称
-  name.value = '';
-
-  editor = monaco.editor.create(editorContainer.value, {
-    value: JSON.stringify(DEFAULT_CONFIG, null, 2),
-    language: 'json',
-    theme: 'vs-dark',
-    minimap: { enabled: false },
-    fontSize: 14,
-    automaticLayout: true,
-    fontFamily: 'JetBrains Mono, monospace',
-    padding: { top: 12, bottom: 12 }
-  });
-
-  // 自定义编辑器样式
-  const editorElement = editorContainer.value.querySelector('.monaco-editor');
-  if (editorElement) {
-    editorElement.style.backgroundColor = '#0a0e27';
-  }
-}
-
-// 监听 visible 变化
+// 监听 visible 变化，重置表单
 watch(() => props.visible, (isVisible) => {
   if (isVisible) {
-    // 等待 DOM 更新后初始化编辑器
-    setTimeout(() => {
-      initEditor();
-    }, 100);
+    resetForm();
   }
 });
 
-onBeforeUnmount(() => {
-  if (editor) {
-    editor.dispose();
-    editor = null;
-  }
-});
+function resetForm() {
+  form.value = {
+    name: '',
+    displayName: '',
+    website: '',
+    authToken: '',
+    baseUrl: '',
+    models: {
+      default: '',
+      haiku: '',
+      sonnet: '',
+      opus: '',
+      reasoning: ''
+    }
+  };
+  errorMsg.value = '';
+  showToken.value = false;
+}
 
 async function createConfig() {
   errorMsg.value = '';
-  if (!name.value.trim()) {
+
+  // 验证必填字段
+  if (!form.value.name.trim()) {
     errorMsg.value = 'CONFIG_NAME_REQUIRED';
     return;
   }
-  if (!/^[a-zA-Z0-9_-]+$/.test(name.value)) {
+  if (!/^[a-zA-Z0-9_-]+$/.test(form.value.name)) {
     errorMsg.value = 'INVALID_CONFIG_NAME_FORMAT';
+    return;
+  }
+  if (!form.value.authToken.trim()) {
+    errorMsg.value = 'AUTH_TOKEN_REQUIRED';
+    return;
+  }
+  if (!form.value.baseUrl.trim()) {
+    errorMsg.value = 'BASE_URL_REQUIRED';
+    return;
+  }
+  if (!form.value.models.default.trim()) {
+    errorMsg.value = 'DEFAULT_MODEL_REQUIRED';
     return;
   }
 
   try {
-    const content = JSON.parse(editor.getValue());
     saving.value = true;
+
+    const content = {
+      displayName: form.value.displayName || form.value.name,
+      website: form.value.website || null,
+      authToken: form.value.authToken,
+      baseUrl: form.value.baseUrl,
+      models: {
+        default: form.value.models.default,
+        haiku: form.value.models.haiku || null,
+        sonnet: form.value.models.sonnet || null,
+        opus: form.value.models.opus || null,
+        reasoning: form.value.models.reasoning || null
+      }
+    };
+
     const res = await fetch('/api/configs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name.value.trim(), content })
+      body: JSON.stringify({ name: form.value.name.trim(), content })
     });
 
     const data = await res.json();
@@ -209,11 +317,7 @@ async function createConfig() {
 
     emit('created');
   } catch (err) {
-    if (err instanceof SyntaxError) {
-      errorMsg.value = 'JSON_FORMAT_ERROR: ' + err.message;
-    } else {
-      errorMsg.value = err.message;
-    }
+    errorMsg.value = err.message;
   } finally {
     saving.value = false;
   }

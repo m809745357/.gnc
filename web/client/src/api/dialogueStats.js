@@ -3,14 +3,16 @@
  * 对话统计 API 客户端
  */
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+import { API_BASE } from './base.js';
+
+const DIALOGUE_API = `${API_BASE}/dialogue`;
 
 /**
  * 获取统计概览
  * @returns {Promise<object>} 统计数据
  */
 export async function getStats() {
-  const response = await fetch(`${API_BASE_URL}/api/dialogue/stats`);
+  const response = await fetch(`${DIALOGUE_API}/stats`);
   const result = await response.json();
   return result.success ? result.data : null;
 }
@@ -23,7 +25,7 @@ export async function getStats() {
  */
 export async function getTrend(startDate, endDate) {
   const params = new URLSearchParams({ start: startDate, end: endDate });
-  const response = await fetch(`${API_BASE_URL}/api/dialogue/trend?${params}`);
+  const response = await fetch(`${DIALOGUE_API}/trend?${params}`);
   const result = await response.json();
   return result.success ? result.data : [];
 }
@@ -40,7 +42,7 @@ export async function getTopWords(limit = 50, startDate = null, endDate = null) 
   if (startDate) params.append('start', startDate);
   if (endDate) params.append('end', endDate);
 
-  const response = await fetch(`${API_BASE_URL}/api/dialogue/words?${params}`);
+  const response = await fetch(`${DIALOGUE_API}/words?${params}`);
   const result = await response.json();
   return result.success ? result.data : [];
 }
@@ -52,7 +54,7 @@ export async function getTopWords(limit = 50, startDate = null, endDate = null) 
  */
 export async function getTopKeywords(limit = 50) {
   const params = new URLSearchParams({ limit: limit.toString() });
-  const response = await fetch(`${API_BASE_URL}/api/dialogue/keywords?${params}`);
+  const response = await fetch(`${DIALOGUE_API}/keywords?${params}`);
   const result = await response.json();
   return result.success ? result.data : [];
 }
@@ -69,7 +71,7 @@ export async function getTopCommands(limit = 20, startDate = null, endDate = nul
   if (startDate) params.append('start', startDate);
   if (endDate) params.append('end', endDate);
 
-  const response = await fetch(`${API_BASE_URL}/api/dialogue/commands?${params}`);
+  const response = await fetch(`${DIALOGUE_API}/commands?${params}`);
   const result = await response.json();
   return result.success ? result.data : [];
 }
@@ -80,7 +82,7 @@ export async function getTopCommands(limit = 20, startDate = null, endDate = nul
  * @returns {Promise<object>} 执行结果
  */
 export async function recordDialogue(data) {
-  const response = await fetch(`${API_BASE_URL}/api/dialogue/dialogue`, {
+  const response = await fetch(`${DIALOGUE_API}/dialogue`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json'
@@ -104,7 +106,7 @@ export async function getDialogues(filters = {}) {
     }
   });
 
-  const response = await fetch(`${API_BASE_URL}/api/dialogue/dialogues?${params}`);
+  const response = await fetch(`${DIALOGUE_API}/dialogues?${params}`);
   const result = await response.json();
   return result.success ? result.data : [];
 }
@@ -115,7 +117,7 @@ export async function getDialogues(filters = {}) {
  * @returns {Promise<object>} 执行结果
  */
 export async function cleanupOldDialogues(days = 90) {
-  const response = await fetch(`${API_BASE_URL}/api/dialogue/cleanup`, {
+  const response = await fetch(`${DIALOGUE_API}/cleanup`, {
     method: 'DELETE',
     headers: {
       'Content-Type': 'application/json'

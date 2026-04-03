@@ -1,5 +1,5 @@
 // web/client/src/api/workspace.js
-const API_BASE = '/api';
+import { API_BASE } from './base.js';
 
 /**
  * 获取所有工作区

@@ -1,5 +1,5 @@
 // web/client/src/api/config.js
-const API_BASE = '/api';
+import { API_BASE } from './base.js';
 
 export async function getConfigs() {
   const res = await fetch(`${API_BASE}/configs`);

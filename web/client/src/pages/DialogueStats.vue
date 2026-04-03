@@ -45,28 +45,40 @@
 
     <!-- 主内容区 -->
     <main class="relative z-10 max-w-7xl mx-auto px-6">
-      <!-- 统计卡片区域 -->
+      <!-- 统计概览卡片 -->
       <section class="mb-8">
-        <div class="flex items-center gap-2 mb-4">
-          <span class="w-1 h-1 bg-[#00f0ff]/60"></span>
-          <span class="text-xs text-[#00f0ff]/60 font-mono tracking-widest">STATISTICS OVERVIEW</span>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <TransitionGroup name="list">
-            <div
-              v-for="(stat, index) in statsData"
-              :key="stat.label"
-              class="relative bg-[#0d1525] border border-[#00f0ff]/20 rounded-lg p-6 hover:border-[#00f0ff]/40 transition-all duration-300 group"
-              :style="{ '--index': index }"
-            >
-              <div class="absolute inset-0 bg-gradient-to-br from-[#00f0ff]/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-              <div class="relative">
-                <div class="text-3xl mb-2">{{ stat.icon }}</div>
-                <div class="text-4xl font-bold text-[#00f0ff] font-mono mb-1">{{ stat.value }}</div>
-                <div class="text-xs text-gray-500 font-mono tracking-wider">{{ stat.label }}</div>
-              </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="overview-card">
+            <div class="overview-icon">{{ statsData[0].icon }}</div>
+            <div class="overview-content">
+              <div class="overview-label">{{ statsData[0].label }}</div>
+              <div class="overview-value">{{ statsData[0].value }}</div>
             </div>
-          </TransitionGroup>
+          </div>
+
+          <div class="overview-card">
+            <div class="overview-icon">{{ statsData[1].icon }}</div>
+            <div class="overview-content">
+              <div class="overview-label">{{ statsData[1].label }}</div>
+              <div class="overview-value">{{ statsData[1].value }}</div>
+            </div>
+          </div>
+
+          <div class="overview-card">
+            <div class="overview-icon">{{ statsData[2].icon }}</div>
+            <div class="overview-content">
+              <div class="overview-label">{{ statsData[2].label }}</div>
+              <div class="overview-value">{{ statsData[2].value }}</div>
+            </div>
+          </div>
+
+          <div class="overview-card">
+            <div class="overview-icon">{{ statsData[3].icon }}</div>
+            <div class="overview-content">
+              <div class="overview-label">{{ statsData[3].label }}</div>
+              <div class="overview-value">{{ statsData[3].value }}</div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -416,6 +428,59 @@ onMounted(() => {
 </script>
 
 <style scoped>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Orbitron:wght@400;700&display=swap');
+
+/* 概览卡片 */
+.overview-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  background: rgba(13, 21, 37, 0.8);
+  border: 1px solid rgba(0, 240, 255, 0.1);
+  backdrop-filter: blur(10px);
+  border-radius: 0.5rem;
+  transition: all 0.3s ease;
+}
+
+.overview-card:hover {
+  border-color: rgba(0, 240, 255, 0.2);
+  transform: translateY(-2px);
+}
+
+.overview-icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.overview-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.overview-label {
+  font-size: 0.75rem;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.overview-value {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #00f0ff;
+}
+
 /* 列表项过渡动画 */
 .list-enter-active {
   transition: all 0.4s ease-out;
