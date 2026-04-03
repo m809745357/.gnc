@@ -4,7 +4,7 @@
   "description": "GNC 配置管理 CLI 工具",
   "type": "module",
   "bin": {
-    "gnc": "./dist/gnc.mjs"
+    "gnc": "./dist/gnc.js"
   },
   "scripts": {
     "dev": "node src/index.mjs",
@@ -17,12 +17,16 @@
     "test:integration": "node --test src/tests/integration.test.mjs"
   },
   "dependencies": {
-    "commander": "^12.0.0",
+    "@clack/prompts": "^1.2.0",
     "chalk": "^5.3.0",
-    "protocol-registry": "^1.6.0",
+    "commander": "^12.0.0",
+    "js-yaml": "^4.1.0",
+    "mysql2": "^3.11.0",
     "node-notifier": "^10.0.1",
     "play-sound": "^1.0.0",
-    "better-sqlite3": "^9.2.2",
+    "protocol-registry": "^1.6.0",
+    "semver": "^7.7.4",
+    "shellwords": "^1.1.1",
     "zod": "^3.22.4"
   },
   "devDependencies": {

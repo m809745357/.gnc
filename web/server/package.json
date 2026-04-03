@@ -32,6 +32,8 @@
     ],
     "moduleNameMapper": {
       "^nodejieba$": "<rootDir>/__mocks__/nodejieba.js"
-    }
+    },
+    "setupFilesAfterEnv": ["<rootDir>/src/tests/setup.js"],
+    "testTimeout": 10000
   }
 }

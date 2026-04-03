@@ -6,5 +6,8 @@
     "install:all": "pnpm install",
     "install:cli": "cd cli && pnpm install",
     "install:web": "cd web && pnpm install"
+  },
+  "dependencies": {
+    "shellwords": "^1.1.1"
   }
 }
