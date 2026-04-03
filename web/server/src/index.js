@@ -4,9 +4,36 @@ const cors = require('cors');
 const errorHandler = require('./middleware/errorHandler');
 const { initWebSocket } = require('./utils/websocket');
 const { initDB } = require('./db/mysql');
+const fs = require('fs');
+const os = require('os');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
+
+// PID 文件路径
+const pidDir = path.join(os.homedir(), '.gnc', 'pids');
+const pidFile = path.join(pidDir, `web-server-${PORT}.pid`);
+
+// 清理 PID 文件
+function cleanupPidFile() {
+  try {
+    if (fs.existsSync(pidFile)) {
+      fs.unlinkSync(pidFile);
+      console.log('PID 文件已清理');
+    }
+  } catch (err) {
+    console.error('清理 PID 文件失败:', err.message);
+  }
+}
+
+// 注册信号处理器
+['SIGINT', 'SIGTERM', 'exit'].forEach(signal => {
+  process.on(signal, () => {
+    console.log(`\n收到 ${signal} 信号，正在关闭服务器...`);
+    cleanupPidFile();
+    process.exit(0);
+  });
+});
 
 // 中间件
 app.use(express.json({ limit: '10mb' }));
@@ -42,6 +69,14 @@ if (process.env.NODE_ENV !== 'test') {
   (async () => {
     // 初始化数据库
     await initDB();
+
+    // 确保PID目录存在
+    if (!fs.existsSync(pidDir)) {
+      fs.mkdirSync(pidDir, { recursive: true });
+    }
+
+    // 写入 PID 文件
+    fs.writeFileSync(pidFile, String(process.pid), 'utf-8');
 
     const server = app.listen(PORT, '127.0.0.1', () => {
       console.log(`GNC Web 管理后台已启动: http://localhost:${PORT}`);
