@@ -37,7 +37,9 @@ export class BasePlatform extends PlatformInterface {
   getNodePath() {
     try {
       if (process.platform === 'win32') {
-        return execSync('where node', { encoding: 'utf-8' }).trim();
+        // where node 可能返回多个路径，只取第一个
+        const paths = execSync('where node', { encoding: 'utf-8' }).trim().split(/\r?\n/);
+        return paths[0] || 'node';
       } else {
         return execSync('which node', { encoding: 'utf-8' }).trim();
       }

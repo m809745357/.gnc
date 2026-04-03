@@ -23,9 +23,10 @@ export class ProtocolCommands {
       console.log(chalk.gray('   现在可以从浏览器中使用 gnc:// 协议打开 GNC'));
     } else {
       logger.error('协议注册失败');
-      return false;
+      process.exit(1);
     }
-    return true;
+
+    process.exit(0);
   }
 
   async unregister() {
@@ -39,9 +40,10 @@ export class ProtocolCommands {
       logger.success('gnc:// 协议已注销');
     } else {
       logger.error('协议注销失败');
-      return false;
+      process.exit(1);
     }
-    return true;
+
+    process.exit(0);
   }
 
   async status() {
@@ -58,6 +60,8 @@ export class ProtocolCommands {
       console.log(chalk.gray('   运行 "gnc register" 进行注册'));
     }
     console.log('');
+
+    process.exit(0);
   }
 
   async createHandlerScript() {

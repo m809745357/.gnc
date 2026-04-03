@@ -13,7 +13,7 @@ export class WebCommands {
   }
 
   async start(options = {}) {
-    const port = options.port || '3000';
+    const port = options.port || '3001';
 
     if (!existsSync(this.webDir)) {
       logger.error('Web 后端目录不存在');
