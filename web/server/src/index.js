@@ -4,6 +4,9 @@ const cors = require('cors');
 const errorHandler = require('./middleware/errorHandler');
 const { initWebSocket } = require('./utils/websocket');
 const { initDB } = require('./db/mysql');
+const { TerminalServer } = require('./services/terminal');
+const { createTerminalRoutes } = require('./routes/terminal');
+const { WebSocketServer } = require('ws');
 const fs = require('fs');
 const os = require('os');
 
@@ -52,6 +55,8 @@ app.use('/api', require('./routes/budget'));
 app.use('/api', require('./routes/proxy'));
 app.use('/api/dialogue', require('./routes/dialogueStats'));
 
+// 终端路由（将在服务器启动后注册）
+
 // 静态文件托管（构建后的前端）
 const clientDistPath = path.join(__dirname, '../../client/dist');
 app.use(express.static(clientDistPath));
@@ -66,6 +71,8 @@ app.use(errorHandler);
 
 // 仅在非测试环境下启动服务器
 if (process.env.NODE_ENV !== 'test') {
+  let terminalServer = null;
+
   (async () => {
     // 初始化数据库
     await initDB();
@@ -82,9 +89,32 @@ if (process.env.NODE_ENV !== 'test') {
       console.log(`GNC Web 管理后台已启动: http://localhost:${PORT}`);
     });
 
-    // 初始化 WebSocket
+    // 初始化 WebSocket (原有)
     initWebSocket(server);
+
+    // 创建终端 WebSocket 服务器
+    const terminalWss = new WebSocketServer({
+      server,
+      path: '/terminal',
+    });
+
+    // 创建 TerminalServer
+    terminalServer = new TerminalServer(terminalWss);
+
+    // 注册终端 REST API 路由
+    app.use('/api/terminal', createTerminalRoutes(terminalServer));
+
+    console.log('终端服务已启动');
   })();
+
+  // 清理时也销毁终端会话
+  const originalCleanup = cleanupPidFile;
+  cleanupPidFile = function() {
+    if (terminalServer) {
+      terminalServer.destroy();
+    }
+    originalCleanup();
+  };
 }
 
 module.exports = app;
