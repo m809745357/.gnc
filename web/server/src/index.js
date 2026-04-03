@@ -46,6 +46,9 @@ if (process.env.NODE_ENV === 'development') {
   app.use(cors({ origin: 'http://localhost:5173' }));
 }
 
+// 全局变量存储 terminalServer
+global.terminalServer = null;
+
 // API 路由（必须在静态文件之前）
 app.use('/api', require('./routes/config'));
 app.use('/api', require('./routes/workspace'));
@@ -55,7 +58,19 @@ app.use('/api', require('./routes/budget'));
 app.use('/api', require('./routes/proxy'));
 app.use('/api/dialogue', require('./routes/dialogueStats'));
 
-// 终端路由（将在服务器启动后注册）
+// 终端路由 - 使用中间件来处理
+app.use('/api/terminal', (req, res, next) => {
+  if (global.terminalServer) {
+    // 如果 terminalServer 已就绪，使用路由
+    return createTerminalRoutes(global.terminalServer)(req, res, next);
+  } else {
+    // 如果未就绪，返回 503
+    res.status(503).json({
+      error: 'Terminal service initializing',
+      message: 'Please try again in a moment'
+    });
+  }
+});
 
 // 静态文件托管（构建后的前端）
 const clientDistPath = path.join(__dirname, '../../client/dist');
@@ -71,8 +86,6 @@ app.use(errorHandler);
 
 // 仅在非测试环境下启动服务器
 if (process.env.NODE_ENV !== 'test') {
-  let terminalServer = null;
-
   (async () => {
     // 初始化数据库
     await initDB();
@@ -98,11 +111,8 @@ if (process.env.NODE_ENV !== 'test') {
       path: '/terminal',
     });
 
-    // 创建 TerminalServer
-    terminalServer = new TerminalServer(terminalWss);
-
-    // 注册终端 REST API 路由
-    app.use('/api/terminal', createTerminalRoutes(terminalServer));
+    // 创建 TerminalServer 并存储到全局变量
+    global.terminalServer = new TerminalServer(terminalWss);
 
     console.log('终端服务已启动');
   })();
@@ -110,8 +120,9 @@ if (process.env.NODE_ENV !== 'test') {
   // 清理时也销毁终端会话
   const originalCleanup = cleanupPidFile;
   cleanupPidFile = function() {
-    if (terminalServer) {
-      terminalServer.destroy();
+    if (global.terminalServer) {
+      global.terminalServer.destroy();
+      global.terminalServer = null;
     }
     originalCleanup();
   };
