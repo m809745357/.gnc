@@ -4,6 +4,7 @@
 
 /* 1. 设计系统 Design Tokens - 必须最先导入 */
 @import './styles/design-system.css';
+@import './styles/themes/index.css';
 
 /* 2. Tailwind CSS */
 @tailwind base;

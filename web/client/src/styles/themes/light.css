@@ -1,0 +1,40 @@
+/* ============================================
+   Light Theme - High Contrast
+   ============================================ */
+
+/* Override variables when data-theme="light" is set */
+html[data-theme="light"] {
+  /* ===== Primary Colors ===== */
+  --gnc-primary: #0066cc;
+  --gnc-primary-dim: rgba(0, 102, 204, 0.1);
+  --gnc-primary-border: rgba(0, 102, 204, 0.3);
+
+  /* ===== Background Colors ===== */
+  --gnc-bg-primary: #ffffff;
+  --gnc-bg-secondary: #f8fafc;
+  --gnc-bg-tertiary: #f1f5f9;
+  --gnc-bg-elevated: rgba(255, 255, 255, 0.95);
+
+  /* ===== Text Colors ===== */
+  --gnc-text-primary: #1a1a1a;
+  --gnc-text-secondary: #64748b;
+  --gnc-text-muted: #94a3b8;
+  --gnc-text-dim: #cbd5e1;
+
+  /* ===== Status Colors ===== */
+  --gnc-success: #10b981;
+  --gnc-warning: #f59e0b;
+  --gnc-error: #ef4444;
+  --gnc-info: #3b82f6;
+
+  /* ===== Border Colors ===== */
+  --gnc-border-default: rgba(0, 0, 0, 0.1);
+  --gnc-border-strong: rgba(0, 0, 0, 0.2);
+  --gnc-border-subtle: rgba(0, 0, 0, 0.05);
+
+  /* ===== Shadows ===== */
+  /* No glow effect in light theme */
+  --gnc-shadow-glow-sm: none;
+  --gnc-shadow-glow-md: none;
+  --gnc-shadow-glow-lg: none;
+}

@@ -1,0 +1,38 @@
+/* ============================================
+   Default Theme - Sci-Fi Dark
+   ============================================ */
+
+:root {
+  /* ===== Primary Colors ===== */
+  --gnc-primary: #00f0ff;
+  --gnc-primary-dim: rgba(0, 240, 255, 0.1);
+  --gnc-primary-border: rgba(0, 240, 255, 0.3);
+
+  /* ===== Background Colors ===== */
+  --gnc-bg-primary: #0a0e27;
+  --gnc-bg-secondary: #0d1525;
+  --gnc-bg-tertiary: #080c1f;
+  --gnc-bg-elevated: rgba(13, 21, 37, 0.95);
+
+  /* ===== Text Colors ===== */
+  --gnc-text-primary: #ffffff;
+  --gnc-text-secondary: #9ca3af;
+  --gnc-text-muted: #6b7280;
+  --gnc-text-dim: #4b5563;
+
+  /* ===== Status Colors ===== */
+  --gnc-success: #00f0ff;
+  --gnc-warning: #ff6b00;
+  --gnc-error: #ef4444;
+  --gnc-info: #a855f7;
+
+  /* ===== Border Colors ===== */
+  --gnc-border-default: rgba(0, 240, 255, 0.2);
+  --gnc-border-strong: rgba(0, 240, 255, 0.4);
+  --gnc-border-subtle: rgba(0, 240, 255, 0.1);
+
+  /* ===== Shadows ===== */
+  --gnc-shadow-glow-sm: 0 0 10px rgba(0, 240, 255, 0.2);
+  --gnc-shadow-glow-md: 0 0 20px rgba(0, 240, 255, 0.3);
+  --gnc-shadow-glow-lg: 0 0 30px rgba(0, 240, 255, 0.4);
+}

@@ -1,0 +1,34 @@
+/* ============================================
+   Purple Theme - Creative
+   ============================================ */
+
+/* Override variables when data-theme="purple" is set */
+html[data-theme="purple"] {
+  /* ===== Primary Colors ===== */
+  --gnc-primary: #a855f7;
+  --gnc-primary-dim: rgba(168, 85, 247, 0.1);
+  --gnc-primary-border: rgba(168, 85, 247, 0.3);
+
+  /* ===== Background Colors ===== */
+  --gnc-bg-primary: #0f0a1a;
+  --gnc-bg-secondary: #1a1025;
+  --gnc-bg-tertiary: #150d20;
+  --gnc-bg-elevated: rgba(26, 16, 37, 0.95);
+
+  /* Text, status, and border colors remain same as default */
+  /* Only primary color and related backgrounds change */
+
+  /* ===== Status Colors ===== */
+  --gnc-success: #a855f7;  /* Purple for success in this theme */
+  --gnc-info: #00f0ff;      /* Cyan for info */
+
+  /* ===== Border Colors ===== */
+  --gnc-border-default: rgba(168, 85, 247, 0.2);
+  --gnc-border-strong: rgba(168, 85, 247, 0.4);
+  --gnc-border-subtle: rgba(168, 85, 247, 0.1);
+
+  /* ===== Shadows ===== */
+  --gnc-shadow-glow-sm: 0 0 10px rgba(168, 85, 247, 0.2);
+  --gnc-shadow-glow-md: 0 0 20px rgba(168, 85, 247, 0.3);
+  --gnc-shadow-glow-lg: 0 0 30px rgba(168, 85, 247, 0.4);
+}

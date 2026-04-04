@@ -1,0 +1,13 @@
+/* ============================================
+   GNC Theme System Entry Point
+   ============================================ */
+
+/* Import themes - these define CSS variables for each theme */
+/* Default theme is always loaded first as base */
+@import './default.css';
+
+/* Theme-specific imports are loaded dynamically by useTheme() */
+/* Light theme: applied when [data-theme="light"] on <html> */
+/* Purple theme: applied when [data-theme="purple"] on <html> */
+
+/* Note: Only one theme file should be active at a time via JavaScript */
