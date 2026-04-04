@@ -19,6 +19,18 @@ GNC 项目目前已有良好的设计基础：
 
 **目标:** 创建一个统一的 Design System 页面，整合所有组件、设计规范和使用指南。
 
+### 现有组件状态
+
+| 组件 | 位置 | 状态 | 迁移计划 |
+|------|------|------|----------|
+| Button.vue | `components/` | ✅ 已实现，符合新规范 | 移动到 `base/` |
+| Card.vue | `components/` | ✅ 已实现，符合新规范 | 移动到 `base/` |
+| Modal.vue | `components/ConfirmModal.vue` | ⚠️ 已实现但名称不统一 | 重构为标准 Modal，移到 `base/` |
+| Toast.vue | `components/NotificationToast.vue` | ⚠️ 已实现但名称不统一 | 重构为标准 Toast，移到 `base/` |
+| ConfigCard.vue | `components/` | ✅ 业务组件 | 保留在 `business/` |
+| WorkspaceCard.vue | `components/` | ✅ 业务组件 | 保留在 `business/` |
+| 其他业务组件 | `components/` | ✅ 多种状态 | 根据职责分类迁移 |
+
 ---
 
 ## 整体架构
@@ -116,6 +128,113 @@ web/client/src/
 │       └── purple.css           # 紫色主题
 │
 └── router.js                    # 添加 /design 路由
+```
+
+---
+
+## 技术栈和样式架构
+
+### 样式解决方案定位
+
+GNC 项目采用**混合样式架构**，结合 Tailwind CSS 和自定义 CSS 变量：
+
+| 方案 | 用途 | 示例 |
+|------|------|------|
+| **CSS 变量** | 设计令牌（颜色、间距、字体等） | `var(--gnc-primary)` |
+| **Tailwind CSS** | 工具类，快速布局 | `flex`, `p-4`, `text-center` |
+| **Scoped CSS** | 组件特定样式，复杂效果 | `.gnc-card-base__glow` |
+
+**样式优先级（从高到低）：**
+1. 组件 `scoped` 样式（组件特定）
+2. 内联样式（动态值）
+3. CSS 变量（主题控制）
+4. Tailwind 工具类（布局辅助）
+
+### Tailwind CSS 配置策略
+
+```javascript
+// tailwind.config.js
+export default {
+  theme: {
+    extend: {
+      colors: {
+        // 引用 CSS 变量，保持主题一致性
+        primary: 'var(--gnc-primary)',
+        'gnc-bg': 'var(--gnc-bg-primary)',
+        // ...
+      },
+      spacing: {
+        // 使用设计令牌中的间距系统
+        'gnc-1': 'var(--gnc-spacing-1)',
+        'gnc-2': 'var(--gnc-spacing-2)',
+        // ...
+      }
+    }
+  }
+}
+```
+
+**使用原则：**
+- 组件样式优先使用 CSS 变量（支持主题切换）
+- 布局使用 Tailwind 工具类（提高开发效率）
+- 复杂效果使用 scoped CSS（如发光、动画）
+
+---
+
+## 迁移策略
+
+### 阶段 1：准备阶段（不破坏现有功能）
+
+1. **创建新目录结构**
+   ```bash
+   mkdir -p web/client/src/components/base
+   mkdir -p web/client/src/components/business
+   mkdir -p web/client/src/components/design
+   ```
+
+2. **移动现有基础组件**
+   ```bash
+   # 移动符合规范的基础组件
+   mv components/Button.vue components/base/
+   mv components/Card.vue components/base/
+   ```
+
+3. **更新导入路径**
+   - 使用查找替换更新所有引用
+   - 测试确保功能正常
+
+### 阶段 2：组件标准化
+
+1. **重构名称不统一的组件**
+   - `ConfirmModal.vue` → `base/Modal.vue`
+   - `NotificationToast.vue` → `base/Toast.vue`
+
+2. **更新所有引用**
+   - 搜索所有使用旧组件的地方
+   - 更新为新的导入路径
+
+3. **创建统一导出**
+   ```javascript
+   // components/base/index.js
+   export { default as Button } from './Button.vue'
+   export { default as Card } from './Card.vue'
+   export { default as Modal } from './Modal.vue'
+   export { default as Toast } from './Toast.vue'
+   ```
+
+### 阶段 3：新建组件
+
+按照"需要新建的基础组件"表格，逐个创建新组件。
+
+### 阶段 4：Design 页面开发
+
+实现 DesignSystem.vue 及所有子组件。
+
+### 回滚计划
+
+每个阶段完成后提交 git，如遇问题可快速回滚：
+```bash
+git revert <commit-hash>
 ```
 
 ---
@@ -317,6 +436,34 @@ Design System 页面采用混合模式组织内容：
   /* 保持深色背景，更换主色为紫色 */
 }
 ```
+
+### 完整主题变量覆盖表
+
+所有主题必须覆盖以下 CSS 变量：
+
+| 变量类别 | 变量名 | Default | Light | Purple | 说明 |
+|---------|--------|---------|-------|--------|------|
+| **主色调** | `--gnc-primary` | #00f0ff | #0066cc | #a855f7 | 主色 |
+| | `--gnc-primary-dim` | rgba(0,240,255,0.1) | rgba(0,102,204,0.1) | rgba(168,85,247,0.1) | 主色淡化 |
+| | `--gnc-primary-border` | rgba(0,240,255,0.3) | rgba(0,102,204,0.3) | rgba(168,85,247,0.3) | 主色边框 |
+| **背景色** | `--gnc-bg-primary` | #0a0e27 | #ffffff | #0f0a1a | 主背景 |
+| | `--gnc-bg-secondary` | #0d1525 | #f8fafc | #1a1025 | 次级背景 |
+| | `--gnc-bg-tertiary` | #080c1f | #f1f5f9 | #150d20 | 三级背景 |
+| | `--gnc-bg-elevated` | rgba(13,21,37,0.95) | rgba(255,255,255,0.95) | rgba(26,16,37,0.95) | 悬浮背景 |
+| **文本色** | `--gnc-text-primary` | #ffffff | #1a1a1a | #ffffff | 主文本 |
+| | `--gnc-text-secondary` | #9ca3af | #64748b | #9ca3af | 次级文本 |
+| | `--gnc-text-muted` | #6b7280 | #94a3b8 | #6b7280 | 弱化文本 |
+| | `--gnc-text-dim` | #4b5563 | #cbd5e1 | #4b5563 | 极弱文本 |
+| **状态色** | `--gnc-success` | #00f0ff | #10b981 | #a855f7 | 成功色 |
+| | `--gnc-warning` | #ff6b00 | #f59e0b | #f59e0b | 警告色 |
+| | `--gnc-error` | #ef4444 | #ef4444 | #ef4444 | 错误色 |
+| | `--gnc-info` | #a855f7 | #3b82f6 | #00f0ff | 信息色 |
+| **边框色** | `--gnc-border-default` | rgba(0,240,255,0.2) | rgba(0,0,0,0.1) | rgba(168,85,247,0.2) | 默认边框 |
+| | `--gnc-border-strong` | rgba(0,240,255,0.4) | rgba(0,0,0,0.2) | rgba(168,85,247,0.4) | 强调边框 |
+| | `--gnc-border-subtle` | rgba(0,240,255,0.1) | rgba(0,0,0,0.05) | rgba(168,85,247,0.1) | 弱化边框 |
+| **阴影** | `--gnc-shadow-glow-sm` | 0 0 10px rgba(0,240,255,0.2) | none | 0 0 10px rgba(168,85,247,0.2) | 小发光 |
+| | `--gnc-shadow-glow-md` | 0 0 20px rgba(0,240,255,0.3) | none | 0 0 20px rgba(168,85,247,0.3) | 中发光 |
+| | `--gnc-shadow-glow-lg` | 0 0 30px rgba(0,240,255,0.4) | none | 0 0 30px rgba(168,85,247,0.4) | 大发光 |
 
 ### 主题切换器
 
