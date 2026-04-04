@@ -283,16 +283,16 @@ defineEmits(['click', 'change', /* ... */])
 
 ### 需要新建的基础组件
 
-| 组件 | 用途 | 变体 |
-|------|------|------|
-| **Input** | 文本输入框 | default/error/success |
-| **Select** | 下拉选择 | default/searchable/multi |
-| **Checkbox** | 复选框 | default/switch |
-| **Radio** | 单选框 | default/button-group |
-| **Badge** | 徽章/标签 | primary/success/warning/error |
-| **Avatar** | 头像 | default/with-status/group |
-| **Divider** | 分割线 | horizontal/vertical |
-| **Spinner** | 加载动画 | dots/bar/pulse |
+| 组件 | 用途 | 变体 | Props | Events | 说明 |
+|------|------|------|-------|--------|------|
+| **Input** | 文本输入框 | default/error/success | modelValue, placeholder, disabled, size | update:modelValue, focus, blur | 支持双向绑定，自动聚焦验证 |
+| **Select** | 下拉选择 | default/searchable/multi | modelValue, options, placeholder, searchable | update:modelValue, change | multi 模式返回数组 |
+| **Checkbox** | 复选框 | default/switch | modelValue, disabled, label | update:modelValue, change | switch 变体为开关样式 |
+| **Radio** | 单选框 | default/button-group | modelValue, options, name | update:modelValue, change | button-group 为按钮组样式 |
+| **Badge** | 徽章/标签 | primary/success/warning/error | text, dot, size | click | dot 显示圆点指示器 |
+| **Avatar** | 头像 | default/with-status/group | src, alt, size, status | click, error | status 在线状态指示 |
+| **Divider** | 分割线 | horizontal/vertical | text, dashed | - | text 显示分割线文字 |
+| **Spinner** | 加载动画 | dots/bar/pulse | size, color | - | 全局加载指示器 |
 
 ---
 
@@ -439,31 +439,36 @@ Design System 页面采用混合模式组织内容：
 
 ### 完整主题变量覆盖表
 
-所有主题必须覆盖以下 CSS 变量：
+所有主题必须覆盖以下 CSS 变量。此表用于确保主题切换时所有组件样式正确过渡。
 
-| 变量类别 | 变量名 | Default | Light | Purple | 说明 |
-|---------|--------|---------|-------|--------|------|
-| **主色调** | `--gnc-primary` | #00f0ff | #0066cc | #a855f7 | 主色 |
-| | `--gnc-primary-dim` | rgba(0,240,255,0.1) | rgba(0,102,204,0.1) | rgba(168,85,247,0.1) | 主色淡化 |
-| | `--gnc-primary-border` | rgba(0,240,255,0.3) | rgba(0,102,204,0.3) | rgba(168,85,247,0.3) | 主色边框 |
-| **背景色** | `--gnc-bg-primary` | #0a0e27 | #ffffff | #0f0a1a | 主背景 |
-| | `--gnc-bg-secondary` | #0d1525 | #f8fafc | #1a1025 | 次级背景 |
-| | `--gnc-bg-tertiary` | #080c1f | #f1f5f9 | #150d20 | 三级背景 |
-| | `--gnc-bg-elevated` | rgba(13,21,37,0.95) | rgba(255,255,255,0.95) | rgba(26,16,37,0.95) | 悬浮背景 |
-| **文本色** | `--gnc-text-primary` | #ffffff | #1a1a1a | #ffffff | 主文本 |
-| | `--gnc-text-secondary` | #9ca3af | #64748b | #9ca3af | 次级文本 |
-| | `--gnc-text-muted` | #6b7280 | #94a3b8 | #6b7280 | 弱化文本 |
-| | `--gnc-text-dim` | #4b5563 | #cbd5e1 | #4b5563 | 极弱文本 |
-| **状态色** | `--gnc-success` | #00f0ff | #10b981 | #a855f7 | 成功色 |
-| | `--gnc-warning` | #ff6b00 | #f59e0b | #f59e0b | 警告色 |
-| | `--gnc-error` | #ef4444 | #ef4444 | #ef4444 | 错误色 |
-| | `--gnc-info` | #a855f7 | #3b82f6 | #00f0ff | 信息色 |
-| **边框色** | `--gnc-border-default` | rgba(0,240,255,0.2) | rgba(0,0,0,0.1) | rgba(168,85,247,0.2) | 默认边框 |
-| | `--gnc-border-strong` | rgba(0,240,255,0.4) | rgba(0,0,0,0.2) | rgba(168,85,247,0.4) | 强调边框 |
-| | `--gnc-border-subtle` | rgba(0,240,255,0.1) | rgba(0,0,0,0.05) | rgba(168,85,247,0.1) | 弱化边框 |
-| **阴影** | `--gnc-shadow-glow-sm` | 0 0 10px rgba(0,240,255,0.2) | none | 0 0 10px rgba(168,85,247,0.2) | 小发光 |
-| | `--gnc-shadow-glow-md` | 0 0 20px rgba(0,240,255,0.3) | none | 0 0 20px rgba(168,85,247,0.3) | 中发光 |
-| | `--gnc-shadow-glow-lg` | 0 0 30px rgba(0,240,255,0.4) | none | 0 0 30px rgba(168,85,247,0.4) | 大发光 |
+**使用说明：**
+- 每个主题必须定义所有27个变量
+- 透明度值使用 `rgba()` 格式以确保一致性
+- 阴影效果在浅色主题中可设为 `none`
+
+| 变量类别 | 变量名 | Default | Light | Purple | 说明 | 使用场景 |
+|---------|--------|---------|-------|--------|------|----------|
+| **主色调** | `--gnc-primary` | #00f0ff | #0066cc | #a855f7 | 主色 | 按钮、链接、强调元素 |
+| | `--gnc-primary-dim` | rgba(0,240,255,0.1) | rgba(0,102,204,0.1) | rgba(168,85,247,0.1) | 主色淡化（10%）| 背景色块、悬停状态 |
+| | `--gnc-primary-border` | rgba(0,240,255,0.3) | rgba(0,102,204,0.3) | rgba(168,85,247,0.3) | 主色边框（30%）| 输入框聚焦、卡片边框 |
+| **背景色** | `--gnc-bg-primary` | #0a0e27 | #ffffff | #0f0a1a | 主背景 | 页面背景、最底层 |
+| | `--gnc-bg-secondary` | #0d1525 | #f8fafc | #1a1025 | 次级背景 | 卡片、容器背景 |
+| | `--gnc-bg-tertiary` | #080c1f | #f1f5f9 | #150d20 | 三级背景 | 嵌套容器、分隔区域 |
+| | `--gnc-bg-elevated` | rgba(13,21,37,0.95) | rgba(255,255,255,0.95) | rgba(26,16,37,0.95) | 悬浮背景 | 模态框、下拉菜单 |
+| **文本色** | `--gnc-text-primary` | #ffffff | #1a1a1a | #ffffff | 主文本 | 标题、正文主要内容 |
+| | `--gnc-text-secondary` | #9ca3af | #64748b | #9ca3af | 次级文本 | 辅助说明、描述文字 |
+| | `--gnc-text-muted` | #6b7280 | #94a3b8 | #6b7280 | 弱化文本 | 占位符、禁用状态 |
+| | `--gnc-text-dim` | #4b5563 | #cbd5e1 | #4b5563 | 极弱文本 | 极少使用的弱化文本 |
+| **状态色** | `--gnc-success` | #00f0ff | #10b981 | #a855f7 | 成功色 | 成功提示、确认按钮 |
+| | `--gnc-warning` | #ff6b00 | #f59e0b | #f59e0b | 警告色 | 警告提示、注意标志 |
+| | `--gnc-error` | #ef4444 | #ef4444 | #ef4444 | 错误色 | 错误提示、删除操作 |
+| | `--gnc-info` | #a855f7 | #3b82f6 | #00f0ff | 信息色 | 信息提示、帮助说明 |
+| **边框色** | `--gnc-border-default` | rgba(0,240,255,0.2) | rgba(0,0,0,0.1) | rgba(168,85,247,0.2) | 默认边框 | 输入框、卡片边框 |
+| | `--gnc-border-strong` | rgba(0,240,255,0.4) | rgba(0,0,0,0.2) | rgba(168,85,247,0.4) | 强调边框 | 悬停状态、选中状态 |
+| | `--gnc-border-subtle` | rgba(0,240,255,0.1) | rgba(0,0,0,0.05) | rgba(168,85,247,0.1) | 弱化边框 | 分割线、次要分隔 |
+| **阴影** | `--gnc-shadow-glow-sm` | 0 0 10px rgba(0,240,255,0.2) | none | 0 0 10px rgba(168,85,247,0.2) | 小发光 | 按钮、小卡片 |
+| | `--gnc-shadow-glow-md` | 0 0 20px rgba(0,240,255,0.3) | none | 0 0 20px rgba(168,85,247,0.3) | 中发光 | 悬停状态、重要元素 |
+| | `--gnc-shadow-glow-lg` | 0 0 30px rgba(0,240,255,0.4) | none | 0 0 30px rgba(168,85,247,0.4) | 大发光 | 模态框、重要提示 |
 
 ### 主题切换器
 
