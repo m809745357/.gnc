@@ -34,7 +34,8 @@ class TerminalSession {
     this.rows = options.rows || 24;
     this.timeout = options.timeout || (30 * 60 * 1000); // 30 分钟
 
-    // 活动时间
+    // 时间戳
+    this.createdAt = Date.now();
     this.lastActivity = Date.now();
 
     // 超时检查定时器
@@ -163,6 +164,8 @@ class TerminalSession {
    * 销毁会话
    */
   destroy() {
+    console.log(`[TerminalSession] 销毁会话: ${this.id}`);
+
     // 清除定时器
     if (this._inactivityTimer) {
       clearInterval(this._inactivityTimer);
@@ -175,6 +178,10 @@ class TerminalSession {
       this.pty = null;
     }
 
+    // 发出关闭事件（在清空监听器之前）
+    console.log(`[TerminalSession] 发出关闭事件: ${this.id}`);
+    this._emit('close', { exitCode: 0, signal: 'TERM' });
+
     // 清空监听器
     this._listeners = { data: [], close: [] };
   }
@@ -185,10 +192,11 @@ class TerminalSession {
    */
   toInfo() {
     return {
-      id: this.id,
+      sessionId: this.id, // 前端期望的字段名是 sessionId
+      id: this.id,        // 兼容性：保留 id 字段
       name: this.name,
       shell: this.shell,
-      createdAt: new Date(this.id.split('-')[0] || Date.now()).toISOString(),
+      createdAt: new Date(this.createdAt).toISOString(),
       lastActivity: new Date(this.lastActivity).toISOString(),
     };
   }

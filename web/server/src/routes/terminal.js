@@ -52,11 +52,15 @@ function createTerminalRoutes(terminalServer) {
    */
   router.delete('/sessions/:sessionId', (req, res) => {
     const { sessionId } = req.params;
+    console.log('[API] 关闭会话请求:', sessionId);
+
     const success = terminalServer.closeSession(sessionId);
 
     if (success) {
+      console.log('[API] 会话关闭成功:', sessionId);
       res.json({ success: true });
     } else {
+      console.log('[API] 会话不存在:', sessionId);
       res.status(404).json({
         error: 'Session not found',
         code: 'SESSION_NOT_FOUND',

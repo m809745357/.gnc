@@ -18,9 +18,10 @@ export function useWebSocket(options = {}) {
     }
 
     // 构建 WebSocket URL
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const host = window.location.host;
-    const wsUrl = `${protocol}//${host}/ws`;
+    // 开发环境直接连接后端，生产环境使用当前域名
+    const wsUrl = import.meta.env.DEV
+      ? `ws://localhost:3001/ws/notify`
+      : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws/notify`;
 
     try {
       ws.value = new WebSocket(wsUrl);

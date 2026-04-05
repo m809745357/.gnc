@@ -24,10 +24,26 @@ class TerminalServer {
    * @private
    */
   _setupWebSocketHandler() {
+    // WebSocket 服务器错误处理
+    this.wss.on('error', (error) => {
+      console.error('[WebSocket Server] 错误:', error);
+    });
+
+    // 监听头部事件（用于调试）
+    this.wss.on('headers', (headers, req) => {
+      console.log('[WebSocket Server] 握手头部:', headers);
+    });
+
     this.wss.on('connection', (ws, req) => {
+      console.log('[WebSocket Server] 收到新连接');
+      console.log('  URL:', req.url);
+      console.log('  Headers:', JSON.stringify(req.headers, null, 2));
+
       // 从查询参数获取 sessionId
       const url = new URL(req.url, `http://${req.headers.host}`);
       const sessionId = url.searchParams.get('sessionId');
+
+      console.log('[WebSocket Server] 解析的 sessionId:', sessionId);
 
       if (!sessionId) {
         ws.send(JSON.stringify({
@@ -131,12 +147,16 @@ class TerminalServer {
     const session = this.sessions.get(sessionId);
 
     if (!session) {
+      console.log('[TerminalServer] 会话不存在:', sessionId);
       return;
     }
+
+    console.log('[TerminalServer] 收到消息:', message.type, '数据:', message.data ? JSON.stringify(message.data).substring(0, 50) : '无');
 
     switch (message.type) {
       case 'input':
         if (message.data) {
+          console.log('[TerminalServer] 写入数据到 PTY:', message.data);
           session.write(message.data);
         }
         break;
@@ -154,6 +174,7 @@ class TerminalServer {
 
       default:
         // 忽略未知消息类型
+        console.log('[TerminalServer] 未知消息类型:', message.type);
         break;
     }
   }
@@ -204,7 +225,30 @@ class TerminalServer {
     const session = this.sessions.get(sessionId);
 
     if (session) {
+      // 销毁会话（会触发 close 事件）
       session.destroy();
+
+      // 确保从 Map 中删除会话（即使事件没有触发）
+      if (this.sessions.has(sessionId)) {
+        console.log('[TerminalServer] 手动删除会话:', sessionId);
+        this.sessions.delete(sessionId);
+      }
+
+      // 关闭相关的 WebSocket 连接
+      const conns = this.connections.get(sessionId);
+      if (conns) {
+        conns.forEach(ws => {
+          if (ws.readyState === ws.OPEN) {
+            ws.send(JSON.stringify({
+              type: 'session_closed',
+              sessionId,
+            }));
+            ws.close();
+          }
+        });
+        this.connections.delete(sessionId);
+      }
+
       return true;
     }
 

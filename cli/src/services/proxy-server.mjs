@@ -410,6 +410,8 @@ export class ProxyServer {
 
       if (req.body) {
         options.headers['Content-Type'] = req.headers['content-type'] || 'application/json';
+        // 重新设置 Content-Length，因为 filterHeaders 删除了原始值
+        options.headers['Content-Length'] = Buffer.byteLength(req.body);
       }
 
       const upstreamReq = https.request(url, options, (upstreamRes) => {
@@ -560,16 +562,16 @@ export class ProxyServer {
   }
 
   /**
-   * 过滤头部
+   * 过滤头部（完全透传 - 仅移除会导致请求失败的头部）
    */
   filterHeaders(headers) {
+    // 完全透传：直接返回原始头部的副本
+    // 注意：只移除会导致底层HTTPS请求失败的头部
     const filtered = { ...headers };
 
-    // 移除不应该转发的头部
+    // 这些头部由node的https模块自动管理，必须移除
     delete filtered.host;
     delete filtered['content-length'];
-    delete filtered.connection;
-    delete filtered['transfer-encoding'];
 
     return filtered;
   }

@@ -92,6 +92,7 @@ function initTerminal() {
 
   // 监听用户输入
   terminal.onData((data) => {
+    console.log('[TerminalSession] 用户输入:', JSON.stringify(data), 'charCode:', data.charCodeAt(0));
     emit('data', data);
   });
 

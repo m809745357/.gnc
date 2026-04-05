@@ -54,7 +54,7 @@ export function parseProxyUrl(reqUrl) {
     }
 
     const gncConfig = segments[0];
-    const gncWorkspace = 'unknown';
+    let gncWorkspace = 'unknown';
     const sessionId = 'unknown';
 
     // 处理 base64 编码的工作区

@@ -283,35 +283,20 @@ async function closeSessionHandler(sessionId) {
  * 终端就绪
  */
 function onTerminalReady(terminal) {
-  console.log('Terminal ready:', terminal);
-
-  // 建立 WebSocket 连接
-  if (currentSessionId.value) {
-    connect(currentSessionId.value, {
-      onData: (data) => {
-        if (terminalRef.value) {
-          terminalRef.value.write(data);
-        }
-      },
-      onClose: () => {
-        // 会话关闭，切换到其他会话或清空
-        if (currentSessionId.value) {
-          setCurrentSession(null);
-        }
-      },
-      onError: (error) => {
-        console.error('WebSocket error:', error);
-      },
-    });
-  }
+  console.log('[TerminalView] Terminal 组件已就绪');
+  // 不在这里建立连接，由 watch(currentSessionId) 统一管理
+  // 避免重复连接
 }
 
 /**
  * 终端输入数据
  */
 function onTerminalData(data) {
+  console.log('[TerminalView] 收到终端数据:', JSON.stringify(data), '当前会话:', currentSessionId.value);
   if (currentSessionId.value) {
     sendInput(currentSessionId.value, data);
+  } else {
+    console.error('[TerminalView] 没有当前会话，无法发送输入');
   }
 }
 
@@ -328,10 +313,28 @@ function onTerminalResize({ cols, rows }) {
 watch(currentSessionId, (newId, oldId) => {
   if (oldId) {
     // 断开旧连接（如果有）
+    // WebSocket 会在内部处理重连
   }
 
   if (newId && terminalRef.value) {
-    // 终端组件会在 @ready 时建立连接
+    // 主动建立 WebSocket 连接
+    console.log('[TerminalView] 会话切换到:', newId);
+    connect(newId, {
+      onData: (data) => {
+        if (terminalRef.value) {
+          terminalRef.value.write(data);
+        }
+      },
+      onClose: () => {
+        console.log('[TerminalView] WebSocket 连接关闭');
+        if (currentSessionId.value === newId) {
+          setCurrentSession(null);
+        }
+      },
+      onError: (error) => {
+        console.error('[TerminalView] WebSocket error:', error);
+      },
+    });
   }
 });
 

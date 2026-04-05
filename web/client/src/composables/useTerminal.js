@@ -59,12 +59,16 @@ export function useTerminal() {
    */
   async function closeSession(sessionId) {
     try {
+      console.log('[useTerminal] 关闭会话:', sessionId);
       await terminalApi.closeSession(sessionId);
+
+      console.log('[useTerminal] 从本地列表移除会话:', sessionId);
       sessions.value = sessions.value.filter(s => s.sessionId !== sessionId);
 
       // 关闭 WebSocket 连接
       const ws = wsConnections.get(sessionId);
       if (ws) {
+        console.log('[useTerminal] 关闭 WebSocket 连接:', sessionId);
         ws.close();
         wsConnections.delete(sessionId);
       }
@@ -72,9 +76,11 @@ export function useTerminal() {
       if (currentSessionId.value === sessionId) {
         currentSessionId.value = null;
       }
+
+      console.log('[useTerminal] 会话关闭完成:', sessionId);
     } catch (err) {
       error.value = err.message;
-      console.error('Failed to close session:', err);
+      console.error('[useTerminal] 关闭会话失败:', err);
     }
   }
 
@@ -109,13 +115,29 @@ export function useTerminal() {
   function connect(sessionId, handlers = {}) {
     const { onData, onClose, onError } = handlers;
 
-    // 如果已存在连接，先关闭
+    // 关闭所有其他会话的连接（只保留当前会话）
+    console.log('[WebSocket] 当前连接数:', wsConnections.size, '切换到会话:', sessionId);
+    wsConnections.forEach((ws, id) => {
+      if (id !== sessionId) {
+        console.log('[WebSocket] 关闭旧连接:', id);
+        ws.close();
+        wsConnections.delete(id);
+      }
+    });
+
+    // 如果当前会话已有连接，先关闭
     const existingWs = wsConnections.get(sessionId);
     if (existingWs) {
+      console.log('[WebSocket] 关闭当前会话的旧连接:', sessionId);
       existingWs.close();
+      wsConnections.delete(sessionId);
     }
 
-    const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/terminal?sessionId=${sessionId}`;
+    // 开发环境直接连接后端，生产环境使用当前域名
+    const wsUrl = import.meta.env.DEV
+      ? `ws://localhost:3001/ws/terminal?sessionId=${sessionId}`
+      : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws/terminal?sessionId=${sessionId}`;
+    console.log('[WebSocket] 连接到:', wsUrl);
     const ws = new WebSocket(wsUrl);
 
     ws.onopen = () => {
@@ -175,12 +197,18 @@ export function useTerminal() {
   function sendInput(sessionId, data) {
     const ws = wsConnections.get(sessionId);
 
+    console.log('[useTerminal] 发送输入:', { sessionId, data, wsState: ws?.readyState });
+
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({
+      const message = JSON.stringify({
         type: 'input',
         sessionId,
         data,
-      }));
+      });
+      console.log('[useTerminal] 发送 WebSocket 消息:', message);
+      ws.send(message);
+    } else {
+      console.error('[useTerminal] WebSocket 未连接或已关闭');
     }
   }
 
