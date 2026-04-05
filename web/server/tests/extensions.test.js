@@ -124,3 +124,67 @@ describe('ExtensionService.getExtension', () => {
     expect(Array.isArray(extension.tags)).toBe(true);
   });
 });
+
+describe('ExtensionService.createExtension', () => {
+  beforeEach(async () => {
+    // 清理测试数据
+    try {
+      await db.execute('DELETE FROM extensions WHERE name LIKE \'test-%\'');
+    } catch (e) {
+      // 表可能还不存在，忽略
+    }
+  });
+
+  test('should create a new extension', async () => {
+    const data = {
+      name: 'test-commit',
+      type: 'command',
+      description: 'Test commit command',
+      content: '# Test Commit\n\nPlease create a commit.',
+      tags: ['git', 'test'],
+      category: 'development'
+    };
+
+    const result = await ExtensionService.createExtension(data);
+    expect(result.success).toBe(true);
+    expect(result.data.id).toBeDefined();
+    expect(result.data.name).toBe('test-commit');
+  });
+
+  test('should fail with missing required fields', async () => {
+    const result = await ExtensionService.createExtension({
+      name: 'test-missing'
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Missing required fields');
+  });
+
+  test('should fail with invalid type', async () => {
+    const result = await ExtensionService.createExtension({
+      name: 'test-invalid-type',
+      type: 'invalid-type',
+      content: 'test content'
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Invalid type');
+  });
+
+  test('should fail with duplicate extension', async () => {
+    const data = {
+      name: 'test-duplicate',
+      type: 'command',
+      content: 'test content'
+    };
+
+    // 创建第一个扩展
+    await ExtensionService.createExtension(data);
+
+    // 尝试创建重复扩展
+    const result = await ExtensionService.createExtension(data);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('already exists');
+  });
+});

@@ -85,8 +85,62 @@ async function getExtension(id) {
   return normalizeExtension(rows[0]);
 }
 
+/**
+ * 创建扩展
+ * @param {object} data - 扩展数据
+ * @returns {Promise<object>} 创建结果
+ */
+async function createExtension(data) {
+  const { name, type, description, content, tags, category, version, author } = data;
+
+  if (!name || !type || !content) {
+    return {
+      success: false,
+      error: 'Missing required fields: name, type, content'
+    };
+  }
+
+  const validTypes = ['command', 'agent', 'skill', 'mcp'];
+  if (!validTypes.includes(type)) {
+    return {
+      success: false,
+      error: `Invalid type. Must be one of: ${validTypes.join(', ')}`
+    };
+  }
+
+  try {
+    const insertData = {
+      name,
+      type,
+      description: description || null,
+      content,
+      tags: tags ? JSON.stringify(tags) : null,
+      category: category || null,
+      version: version || null,
+      author: author || null
+    };
+
+    const id = await db.insert('extensions', insertData);
+    const extension = await getExtension(id);
+
+    return {
+      success: true,
+      data: extension
+    };
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return {
+        success: false,
+        error: `Extension "${name}" of type "${type}" already exists`
+      };
+    }
+    throw error;
+  }
+}
+
 module.exports = {
   normalizeExtension,
   getExtensions,
-  getExtension
+  getExtension,
+  createExtension
 };
