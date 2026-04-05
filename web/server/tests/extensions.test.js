@@ -402,6 +402,15 @@ describe('ExtensionService.installToWorkspace', () => {
 
   const testWorkspace = path.join(__dirname, 'test-workspace');
 
+  beforeEach(async () => {
+    // Clean up test data from database
+    try {
+      await db.execute('DELETE FROM extensions WHERE name LIKE \'test-%\'');
+    } catch (e) {
+      // 表可能还不存在，忽略
+    }
+  });
+
   afterEach(async () => {
     // Cleanup test workspace
     if (await fs.pathExists(testWorkspace)) {
@@ -520,17 +529,22 @@ describe('ExtensionService.installToWorkspace', () => {
     };
     await fs.writeJson(path.join(testWorkspace, '.claude', 'mcp.json'), existingMcp);
 
-    // Create MCP extension
+    // Create MCP extension with unique name
     const mcpConfig = {
       command: 'python',
       args: ['-m', 'new_server']
     };
 
     const created = await ExtensionService.createExtension({
-      name: 'new-server',
+      name: 'test-new-server',
       type: 'mcp',
       content: JSON.stringify(mcpConfig)
     });
+
+    // Verify creation succeeded
+    expect(created.success).toBe(true);
+    expect(created.data).toBeDefined();
+    expect(created.data.id).toBeDefined();
 
     // Install to workspace
     const result = await ExtensionService.installToWorkspace(created.data.id, testWorkspace);
@@ -540,8 +554,8 @@ describe('ExtensionService.installToWorkspace', () => {
     // Verify both servers exist in mcp.json
     const mergedMcp = await fs.readJson(result.installedPath);
     expect(mergedMcp.mcpServers['existing-server']).toBeDefined();
-    expect(mergedMcp.mcpServers['new-server']).toBeDefined();
-    expect(mergedMcp.mcpServers['new-server']).toEqual(mcpConfig);
+    expect(mergedMcp.mcpServers['test-new-server']).toBeDefined();
+    expect(mergedMcp.mcpServers['test-new-server']).toEqual(mcpConfig);
   });
 
   test('should fail when MCP extension content is invalid JSON', async () => {
