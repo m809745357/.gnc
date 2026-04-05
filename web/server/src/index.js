@@ -105,6 +105,7 @@ app.use('/api', require('./routes/budget'));
 app.use('/api', require('./routes/proxy'));
 app.use('/api', require('./routes/dialogue'));
 app.use('/api', require('./routes/prompt'));
+app.use('/api', require('./routes/extensions'));
 
 // 仅在非测试环境下启动服务器
 if (process.env.NODE_ENV !== 'test') {
