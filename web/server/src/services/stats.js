@@ -112,10 +112,24 @@ async function updateDailyStats(configName, totalTokens, estimatedCost, sessionC
  * @returns {object} 汇总数据
  */
 async function getSummary(options = {}) {
-  const { days = 30, period = 'daily' } = options;
+  const { days = 30, period = 'daily', config_name, workspace_id } = options;
 
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - days);
+
+  // 构建查询条件
+  let whereClause = 'WHERE DATE(timestamp) >= DATE(?)';
+  const params = [startDate.toISOString()];
+
+  if (config_name) {
+    whereClause += ' AND config_name = ?';
+    params.push(config_name);
+  }
+
+  if (workspace_id) {
+    whereClause += ' AND workspace_id = ?';
+    params.push(workspace_id);
+  }
 
   const summary = await db.query(`
     SELECT
@@ -125,10 +139,10 @@ async function getSummary(options = {}) {
       SUM(estimated_cost) as estimated_cost,
       COUNT(DISTINCT session_id) as sessions_count
     FROM token_usage
-    WHERE DATE(timestamp) >= DATE(?)
+    ${whereClause}
     GROUP BY DATE(timestamp), config_name
     ORDER BY date DESC
-  `, [startDate.toISOString()]);
+  `, params);
 
   // 按周期聚合，并转换为正确的类型
   const aggregated = aggregateByPeriod(summary, period);
@@ -204,12 +218,33 @@ async function getSummaryByConfig(configName, options = {}) {
  * @returns {array} 趋势数据
  */
 async function getTrend(options = {}) {
-  const { granularity = 'daily', days = 30 } = options;
+  const { granularity = 'daily', days = 30, config_name, workspace_id } = options;
 
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - days);
 
-  const dateGroup = granularity === 'daily' ? 'DATE(timestamp)' : 'DATE_FORMAT(timestamp, "%Y-%u")';
+  let dateGroup;
+  if (granularity === 'daily') {
+    dateGroup = 'DATE(timestamp)';
+  } else if (granularity === 'hourly') {
+    dateGroup = 'DATE_FORMAT(timestamp, "%Y-%m-%d %H:00")';
+  } else {
+    dateGroup = 'DATE(timestamp)';
+  }
+
+  // 构建查询条件
+  let whereClause = 'WHERE DATE(timestamp) >= DATE(?)';
+  const params = [startDate.toISOString()];
+
+  if (config_name) {
+    whereClause += ' AND config_name = ?';
+    params.push(config_name);
+  }
+
+  if (workspace_id) {
+    whereClause += ' AND workspace_id = ?';
+    params.push(workspace_id);
+  }
 
   const result = await db.query(`
     SELECT
@@ -218,18 +253,66 @@ async function getTrend(options = {}) {
       SUM(estimated_cost) as estimated_cost,
       COUNT(DISTINCT session_id) as sessions_count
     FROM token_usage
-    WHERE DATE(timestamp) >= DATE(?)
+    ${whereClause}
     GROUP BY ${dateGroup}
-    ORDER BY period DESC
-  `, [startDate.toISOString()]);
+    ORDER BY period ASC
+  `, params);
 
   // 格式化返回数据
-  return result.map(item => ({
+  const formattedResult = result.map(item => ({
     period: item.period,
     total_tokens: Number(item.total_tokens || 0),
     estimated_cost: item.estimated_cost ? Number(item.estimated_cost) : null,
     sessions_count: Number(item.sessions_count || 0)
   }));
+
+  // 如果是今天的按小时查询，确保返回完整的24小时数据
+  if (granularity === 'hourly' && days === 1) {
+    return ensure24HourTrendData(formattedResult);
+  }
+
+  return formattedResult;
+}
+
+/**
+ * 确保返回完整的24小时数据
+ * @param {array} data - 原始趋势数据
+ * @returns {array} 完整的24小时数据
+ */
+function ensure24HourTrendData(data) {
+  // 获取当前日期（使用本地时区）
+  const today = new Date();
+  const todayStr = format(today, 'yyyy-MM-dd'); // 使用 date-fns 格式化为本地日期
+
+  // 创建小时映射
+  const hourMap = new Map();
+
+  // 将实际数据映射到小时
+  data.forEach(item => {
+    if (item.period && item.period.startsWith(todayStr)) {
+      // 从 "YYYY-MM-DD HH:00" 中提取小时
+      const hour = parseInt(item.period.split(' ')[1]?.split(':')[0]);
+      if (!isNaN(hour) && hour >= 0 && hour <= 23) {
+        hourMap.set(hour, item);
+      }
+    }
+  });
+
+  // 生成完整的24小时数据
+  const result = [];
+  for (let h = 0; h < 24; h++) {
+    const hourStr = `${h.toString().padStart(2, '0')}:00`;
+    const existing = hourMap.get(h);
+
+    result.push({
+      period: `${todayStr} ${hourStr}`,
+      total_tokens: existing?.total_tokens || 0,
+      estimated_cost: existing?.estimated_cost || 0,
+      sessions_count: existing?.sessions_count || 0
+    });
+  }
+
+  return result;
 }
 
 /**
@@ -238,7 +321,7 @@ async function getTrend(options = {}) {
  * @returns {array} 记录列表
  */
 async function getRecords(options = {}) {
-  const { limit = 100, offset = 0, sessionId, workspaceId, configName } = options;
+  const { limit = 100, offset = 0, sessionId, workspaceId, configName, date } = options;
 
   let queryStr = 'SELECT * FROM token_usage WHERE 1=1';
   const params = [];
@@ -256,6 +339,24 @@ async function getRecords(options = {}) {
   if (configName) {
     queryStr += ' AND config_name = ?';
     params.push(configName);
+  }
+
+  // 支持按日期/小时过滤
+  if (date) {
+    // 判断是日期（YYYY-MM-DD）还是日期+小时（YYYY-MM-DD HH:00）
+    if (date.includes(':')) {
+      // 精确到小时：YYYY-MM-DD HH:00
+      const hour = date.split(' ')[1]?.split(':')[0];
+      if (hour) {
+        queryStr += ` AND DATE_FORMAT(timestamp, '%Y-%m-%d %H:00') = ?`;
+        params.push(date);
+      }
+    } else {
+      // 只按日期过滤：YYYY-MM-DD
+      // 使用 DATE_FORMAT 确保时区一致性
+      queryStr += ` AND DATE_FORMAT(timestamp, '%Y-%m-%d') = ?`;
+      params.push(date);
+    }
   }
 
   queryStr += ' ORDER BY timestamp DESC LIMIT ? OFFSET ?';

@@ -78,13 +78,6 @@
                 <div class="nav-link-indicator"></div>
               </RouterLink>
               <RouterLink
-                to="/design"
-                class="nav-link"
-              >
-                <span class="relative z-10">DESIGN</span>
-                <div class="nav-link-indicator"></div>
-              </RouterLink>
-              <RouterLink
                 to="/notifications"
                 class="nav-link"
               >

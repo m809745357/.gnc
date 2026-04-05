@@ -1,37 +1,17 @@
 <template>
   <div class="relative">
     <!-- 页面头部 -->
-    <header class="relative z-10 mb-8">
-      <div class="max-w-7xl mx-auto px-6">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
-          <!-- 标题区域 -->
-          <div class="flex items-center gap-4">
-            <div class="relative">
-              <div class="absolute -inset-2 bg-[#00f0ff]/20 rounded-lg blur-md"></div>
-              <div class="relative w-12 h-12 flex items-center justify-center bg-[#0d1525] border border-[#00f0ff]/40 rounded-lg">
-                <span class="text-[#00f0ff] text-2xl">◈</span>
-              </div>
-            </div>
-            <div>
-              <h1 class="text-3xl font-bold text-white font-mono tracking-tight">
-                BUDGET_MANAGER
-              </h1>
-              <div class="flex items-center gap-2 mt-1">
-                <span class="w-1.5 h-1.5 bg-[#00f0ff] animate-pulse"></span>
-                <span class="text-xs text-[#00f0ff]/60 font-mono">GNC BUDGET CONTROL SYSTEM</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 操作按钮 -->
-          <div class="flex items-center gap-3">
-            <Button @click="showCreateModal = true" variant="primary">
-              + NEW BUDGET
-            </Button>
-          </div>
-        </div>
-      </div>
-    </header>
+    <PageHeader
+      title="BUDGET_MANAGER"
+      subtitle="GNC BUDGET CONTROL SYSTEM"
+      icon="◈"
+    >
+      <template #actions>
+        <Button @click="showCreateModal = true" variant="primary">
+          + NEW BUDGET
+        </Button>
+      </template>
+    </PageHeader>
 
     <!-- 主内容区 -->
     <main class="relative z-10 max-w-7xl mx-auto px-6">
@@ -53,7 +33,7 @@
       </EmptyState>
 
       <!-- Budget List -->
-      <div v-else class="flex flex-col gap-4">
+      <div v-else class="budget-list">
         <TransitionGroup name="list">
           <BudgetListItem
             v-for="budget in budgets"
@@ -89,6 +69,7 @@
       type="danger"
       title="DELETE BUDGET"
       :message="`Are you sure you want to delete the budget for ${budgetToDelete?.config_name || ''}?`"
+      :details="getBudgetDetails(budgetToDelete)"
       confirm-text="DELETE"
       cancel-text="CANCEL"
       :require-confirm="true"
@@ -98,22 +79,25 @@
       @cancel="cancelDelete"
     >
       <template #default>
-        <div class="delete-warning">
-          <p class="warning-text">⚠ This action cannot be undone.</p>
-          <p class="warning-desc">All budget settings and usage history will be permanently removed.</p>
-        </div>
+        <DeleteWarning />
       </template>
     </ConfirmDialog>
+
+    <!-- Toast 组件 -->
+    <Toast ref="toastRef" />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import axios from 'axios'
+import PageHeader from '@/components/base/PageHeader.vue'
 import Button from '@/components/base/Button.vue'
 import Modal from '@/components/base/Modal.vue'
 import EmptyState from '@/components/base/EmptyState.vue'
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue'
+import Toast from '@/components/base/Toast.vue'
+import DeleteWarning from '@/components/base/DeleteWarning.vue'
 import BudgetOverview from '@/components/business/BudgetOverview.vue'
 import BudgetListItem from '@/components/business/BudgetListItem.vue'
 import BudgetForm from '@/components/business/BudgetForm.vue'
@@ -127,6 +111,7 @@ const showDeleteDialog = ref(false)
 const budgetToDelete = ref(null)
 const availableConfigs = ref(['glm-pro', 'glm-flash', 'glm-4.7'])
 const errorMessage = ref('')
+const toastRef = ref(null)
 
 const formData = ref({
   config_name: '',
@@ -144,21 +129,6 @@ const showModal = computed({
   }
 })
 
-// 计算属性
-const totalBudgets = computed(() => budgets.value.length)
-
-const exceededCount = computed(() =>
-  budgets.value.filter(b => b.status === 'exceeded').length
-)
-
-const warningCount = computed(() =>
-  budgets.value.filter(b => b.status === 'warning').length
-)
-
-const normalCount = computed(() =>
-  budgets.value.filter(b => b.status === 'normal').length
-)
-
 // 方法
 const fetchBudgets = async () => {
   try {
@@ -174,6 +144,7 @@ const fetchBudgets = async () => {
     }
   } catch (error) {
     console.error('Failed to fetch budgets:', error)
+    showToast('error', 'Error', 'Failed to fetch budgets')
   }
 }
 
@@ -188,51 +159,6 @@ const determineStatus = (statusData) => {
   return 'normal'
 }
 
-const getStatusClass = (budget) => {
-  return budget.status || 'normal'
-}
-
-const periodLabel = (period) => {
-  const labels = {
-    daily: 'DAILY',
-    weekly: 'WEEKLY',
-    monthly: 'MONTHLY'
-  }
-  return labels[period] || period
-}
-
-const formatNumber = (num) => {
-  if (!num) return '0'
-  return num.toLocaleString()
-}
-
-const getTokenPercentage = (budget) => {
-  if (!budget.token_limit || !budget.usage) return 0
-  return Math.min((budget.usage.total_tokens / budget.token_limit) * 100, 100)
-}
-
-const getCostPercentage = (budget) => {
-  if (!budget.cost_limit || !budget.usage) return 0
-  return Math.min((budget.usage.total_cost / budget.cost_limit) * 100, 100)
-}
-
-const getMeterClass = (budget, type) => {
-  const percentage = type === 'tokens' ? getTokenPercentage(budget) : getCostPercentage(budget)
-  if (percentage >= 100) return 'exceeded'
-  if (percentage >= budget.alert_threshold) return 'warning'
-  return 'normal'
-}
-
-const alertText = (alert) => {
-  const metricLabel = alert.metric === 'tokens' ? 'Token' : 'Cost'
-  const percentage = Math.round(alert.ratio * 100)
-
-  if (alert.type === 'exceeded') {
-    return `${metricLabel} exceeded by ${percentage}%`
-  }
-  return `${metricLabel} usage reached ${percentage}%`
-}
-
 const toggleBudget = async (budget) => {
   try {
     await axios.put(`${API_BASE}/${budget.config_name}`, {
@@ -242,6 +168,7 @@ const toggleBudget = async (budget) => {
   } catch (error) {
     console.error('Failed to toggle budget:', error)
     budget.is_enabled = !budget.is_enabled // 回滚
+    showToast('error', 'Error', 'Failed to toggle budget')
   }
 }
 
@@ -267,11 +194,12 @@ const confirmDelete = async () => {
 
   try {
     await axios.delete(`${API_BASE}/${budgetToDelete.value.config_name}`)
-    await fetchBudgets()
+    showToast('success', 'Deleted', `Budget for ${budgetToDelete.value.config_name} deleted`)
     showDeleteDialog.value = false
-    budgetToDelete.value = null
+    await fetchBudgets()
   } catch (error) {
     console.error('Failed to delete budget:', error)
+    showToast('error', 'Error', 'Failed to delete budget')
   }
 }
 
@@ -292,8 +220,10 @@ const saveBudget = async (form) => {
   try {
     if (editingBudget.value) {
       await axios.put(`${API_BASE}/${editingBudget.value.config_name}`, form)
+      showToast('success', 'Updated', 'Budget updated successfully')
     } else {
       await axios.post(`${API_BASE}`, form)
+      showToast('success', 'Created', 'Budget created successfully')
     }
 
     closeModal()
@@ -301,6 +231,7 @@ const saveBudget = async (form) => {
   } catch (error) {
     console.error('Failed to save budget:', error)
     errorMessage.value = 'Save failed: ' + (error.response?.data?.error || error.message)
+    showToast('error', 'Error', errorMessage.value)
   }
 }
 
@@ -317,32 +248,38 @@ const closeModal = () => {
   errorMessage.value = ''
 }
 
+const getBudgetDetails = (budget) => {
+  if (!budget) return []
+
+  return [
+    { label: 'Name', value: budget.config_name },
+    { label: 'Period', value: budget.period?.toUpperCase() || 'DAILY' },
+    { label: 'Token Limit', value: budget.token_limit ? formatNumber(budget.token_limit) : 'Not set' },
+    { label: 'Cost Limit', value: budget.cost_limit ? `$${budget.cost_limit}` : 'Not set' }
+  ]
+}
+
+const formatNumber = (num) => {
+  if (!num) return '0'
+  return num.toLocaleString()
+}
+
+const showToast = (type, title, message) => {
+  if (toastRef.value) {
+    toastRef.value[type]({ title, message })
+  }
+}
+
 onMounted(() => {
   fetchBudgets()
 })
 </script>
 
 <style scoped>
-/* 删除确认对话框样式 */
-.delete-warning {
-  text-align: center;
-}
-
-.warning-text {
-  font-family: 'Orbitron', -apple-system, sans-serif;
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: #ff9f1c;
-  margin: 0 0 0.5rem 0;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.warning-desc {
-  font-size: 0.8125rem;
-  color: #9ca3af;
-  margin: 0;
-  font-family: 'JetBrains Mono', monospace;
+.budget-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 }
 
 /* 列表过渡动画 */

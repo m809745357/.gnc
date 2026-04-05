@@ -56,7 +56,7 @@ router.get('/stats/trend', async (req, res) => {
 // GET /api/stats/records - 获取原始记录
 router.get('/stats/records', async (req, res) => {
   try {
-    const { limit, offset, sessionId, workspaceId, config_name } = req.query;
+    const { limit, offset, sessionId, workspaceId, config_name, date } = req.query;
     const options = {
       limit: limit ? parseInt(limit) : 100,
       offset: offset ? parseInt(offset) : 0
@@ -65,6 +65,7 @@ router.get('/stats/records', async (req, res) => {
     if (sessionId) options.sessionId = sessionId;
     if (workspaceId) options.workspaceId = workspaceId;
     if (config_name) options.configName = config_name;
+    if (date) options.date = date; // 支持按日期/小时过滤
 
     const result = await StatsService.getRecords(options);
     res.json(result);

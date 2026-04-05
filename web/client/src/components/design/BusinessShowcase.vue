@@ -5,7 +5,7 @@
       <h1 class="showcase-title">GNC Business Components</h1>
       <p class="showcase-subtitle">业务组件展示 - Business Component Showcase</p>
       <div class="showcase-meta">
-        <Badge variant="primary" dot>3 Components</Badge>
+        <Badge variant="primary" dot>15 Components</Badge>
         <Badge variant="success">Production Ready</Badge>
       </div>
     </header>
@@ -120,6 +120,173 @@
             :is-edit="false"
             @submit="handleBudgetSubmit"
             @cancel="handleBudgetCancel"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- ConfigCard Section -->
+    <section class="showcase-section">
+      <h2 class="section-title">ConfigCard 配置卡片</h2>
+      <div class="demo-card">
+        <h3>Component Usage 组件用法</h3>
+        <p class="demo-description">
+          显示配置的基本信息和操作按钮。支持查看、编辑、删除和设为默认操作。
+        </p>
+        <div class="demo-code">
+          <code>
+            &lt;ConfigCard
+            <br />&nbsp;&nbsp;:config="config"
+            <br />&nbsp;&nbsp;@view="handleView"
+            <br />&nbsp;&nbsp;@edit="handleEdit"
+            <br />&nbsp;&nbsp;@delete="handleDelete"
+            <br />&nbsp;&nbsp;@setDefault="handleSetDefault"
+            <br />/&gt;
+          </code>
+        </div>
+
+        <Divider text="Live Demo" />
+
+        <div class="demo-content">
+          <ConfigCard
+            :config="demoConfig"
+            @view="handleConfigView"
+            @edit="handleConfigEdit"
+            @delete="handleConfigDelete"
+            @setDefault="handleConfigSetDefault"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- WorkspaceCard Section -->
+    <section class="showcase-section">
+      <h2 class="section-title">WorkspaceCard 工作区卡片</h2>
+      <div class="demo-card">
+        <h3>Component Usage 组件用法</h3>
+        <p class="demo-description">
+          显示工作区的基本信息、配置数量和操作按钮。支持查看和删除工作区。
+        </p>
+        <div class="demo-code">
+          <code>
+            &lt;WorkspaceCard
+            <br />&nbsp;&nbsp;:workspace="workspace"
+            <br />&nbsp;&nbsp;@view="handleView"
+            <br />&nbsp;&nbsp;@delete="handleDelete"
+            <br />/&gt;
+          </code>
+        </div>
+
+        <Divider text="Live Demo" />
+
+        <div class="demo-content">
+          <WorkspaceCard
+            :workspace="demoWorkspace"
+            @view="handleWorkspaceView"
+            @delete="handleWorkspaceDelete"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- WorkspaceSelector Section -->
+    <section class="showcase-section">
+      <h2 class="section-title">WorkspaceSelector 工作区选择器</h2>
+      <div class="demo-card">
+        <h3>Component Usage 组件用法</h3>
+        <p class="demo-description">
+          工作区选择下拉组件，显示当前选择的工作区并支持切换。支持显示所有工作区选项。
+        </p>
+        <div class="demo-code">
+          <code>
+            &lt;WorkspaceSelector
+            <br />&nbsp;&nbsp;:workspaces="workspaces"
+            <br />&nbsp;&nbsp;modelValue="selectedWorkspace"
+            <br />&nbsp;&nbsp;@update:modelValue="handleChange"
+            <br />/&gt;
+          </code>
+        </div>
+
+        <Divider text="Live Demo" />
+
+        <div class="demo-content">
+          <WorkspaceSelector
+            :workspaces="demoWorkspaces"
+            v-model="selectedWorkspaceDemo"
+            @update:modelValue="handleWorkspaceChange"
+          />
+          <p class="mt-4 text-sm text-gray-400">
+            Selected: {{ selectedWorkspaceDemo || 'None' }}
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TrendChart Section -->
+    <section class="showcase-section">
+      <h2 class="section-title">TrendChart 趋势图表</h2>
+      <div class="demo-card">
+        <h3>Component Usage 组件用法</h3>
+        <p class="demo-description">
+          基于 ECharts 的趋势图表组件，显示 Token 使用和费用趋势。支持点击数据点下钻查看详情。
+        </p>
+        <div class="demo-code">
+          <code>
+            &lt;TrendChart
+            <br />&nbsp;&nbsp;:data="trendData"
+            <br />&nbsp;&nbsp;height="400px"
+            <br />&nbsp;&nbsp;:title="Usage Trend"
+            <br />&nbsp;&nbsp;:clickable="true"
+            <br />&nbsp;&nbsp;@data-point-click="handleClick"
+            <br />/&gt;
+          </code>
+        </div>
+
+        <Divider text="Live Demo" />
+
+        <div class="demo-content">
+          <TrendChart
+            :data="demoTrendData"
+            height="300px"
+            title="Token Usage Trend"
+            :clickable="true"
+            @data-point-click="handleTrendClick"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- TrendDetailModal Section -->
+    <section class="showcase-section">
+      <h2 class="section-title">TrendDetailModal 趋势详情模态框</h2>
+      <div class="demo-card">
+        <h3>Component Usage 组件用法</h3>
+        <p class="demo-description">
+          点击趋势图表后显示的详细记录模态框。支持按小时分组视图和列表视图切换。
+        </p>
+        <div class="demo-code">
+          <code>
+            &lt;TrendDetailModal
+            <br />&nbsp;&nbsp;:show="showModal"
+            <br />&nbsp;&nbsp;:selectedDate="selectedDate"
+            <br />&nbsp;&nbsp;title="Usage Details"
+            <br />&nbsp;&nbsp;@update:show="showModal = $event"
+            <br />/&gt;
+          </code>
+        </div>
+
+        <Divider text="Live Demo" />
+
+        <div class="demo-content">
+          <Button @click="openTrendModal" variant="primary">
+            Open Trend Detail Modal
+          </Button>
+
+          <TrendDetailModal
+            :show="showTrendModalDemo"
+            :selectedDate="demoSelectedDate"
+            title="Token Usage Details"
+            @update:show="showTrendModalDemo = $event"
           />
         </div>
       </div>
@@ -298,6 +465,232 @@
             </tbody>
           </table>
         </div>
+
+        <!-- ConfigCard Props -->
+        <div class="api-card">
+          <h3>ConfigCard Props</h3>
+          <table class="api-table">
+            <thead>
+              <tr>
+                <th>Prop</th>
+                <th>Type</th>
+                <th>Default</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>config</td>
+                <td>Object</td>
+                <td>required</td>
+                <td>配置对象（含 name, model, isDefault 等）</td>
+              </tr>
+            </tbody>
+          </table>
+          <h4>Events</h4>
+          <table class="api-table">
+            <tbody>
+              <tr>
+                <td>@view</td>
+                <td>(config) => void</td>
+                <td>查看配置详情时触发</td>
+              </tr>
+              <tr>
+                <td>@edit</td>
+                <td>(config) => void</td>
+                <td>编辑配置时触发</td>
+              </tr>
+              <tr>
+                <td>@delete</td>
+                <td>(config) => void</td>
+                <td>删除配置时触发</td>
+              </tr>
+              <tr>
+                <td>@setDefault</td>
+                <td>(config) => void</td>
+                <td>设置为默认配置时触发</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- WorkspaceCard Props -->
+        <div class="api-card">
+          <h3>WorkspaceCard Props</h3>
+          <table class="api-table">
+            <thead>
+              <tr>
+                <th>Prop</th>
+                <th>Type</th>
+                <th>Default</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>workspace</td>
+                <td>Object</td>
+                <td>required</td>
+                <td>工作区对象（含 id, name, path, configCount 等）</td>
+              </tr>
+            </tbody>
+          </table>
+          <h4>Events</h4>
+          <table class="api-table">
+            <tbody>
+              <tr>
+                <td>@view</td>
+                <td>(workspace) => void</td>
+                <td>查看工作区详情时触发</td>
+              </tr>
+              <tr>
+                <td>@delete</td>
+                <td>(workspace) => void</td>
+                <td>删除工作区时触发</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- WorkspaceSelector Props -->
+        <div class="api-card">
+          <h3>WorkspaceSelector Props</h3>
+          <table class="api-table">
+            <thead>
+              <tr>
+                <th>Prop</th>
+                <th>Type</th>
+                <th>Default</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>workspaces</td>
+                <td>Array</td>
+                <td>[]</td>
+                <td>工作区列表</td>
+              </tr>
+              <tr>
+                <td>modelValue</td>
+                <td>String/Number</td>
+                <td>null</td>
+                <td>当前选中的工作区 ID</td>
+              </tr>
+            </tbody>
+          </table>
+          <h4>Events</h4>
+          <table class="api-table">
+            <tbody>
+              <tr>
+                <td>@update:modelValue</td>
+                <td>(value) => void</td>
+                <td>选择改变时触发</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- TrendChart Props -->
+        <div class="api-card">
+          <h3>TrendChart Props</h3>
+          <table class="api-table">
+            <thead>
+              <tr>
+                <th>Prop</th>
+                <th>Type</th>
+                <th>Default</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>data</td>
+                <td>Array</td>
+                <td>[]</td>
+                <td>趋势数据数组（含 period, total_tokens 等）</td>
+              </tr>
+              <tr>
+                <td>height</td>
+                <td>String</td>
+                <td>'400px'</td>
+                <td>图表高度</td>
+              </tr>
+              <tr>
+                <td>title</td>
+                <td>String</td>
+                <td>''</td>
+                <td>图表标题</td>
+              </tr>
+              <tr>
+                <td>clickable</td>
+                <td>Boolean</td>
+                <td>true</td>
+                <td>是否可点击数据点</td>
+              </tr>
+            </tbody>
+          </table>
+          <h4>Events</h4>
+          <table class="api-table">
+            <tbody>
+              <tr>
+                <td>@data-point-click</td>
+                <td>(dataPoint) => void</td>
+                <td>点击数据点时触发，返回 { date, value, index, raw }</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- TrendDetailModal Props -->
+        <div class="api-card">
+          <h3>TrendDetailModal Props</h3>
+          <table class="api-table">
+            <thead>
+              <tr>
+                <th>Prop</th>
+                <th>Type</th>
+                <th>Default</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>show</td>
+                <td>Boolean</td>
+                <td>false</td>
+                <td>是否显示模态框</td>
+              </tr>
+              <tr>
+                <td>selectedDate</td>
+                <td>String</td>
+                <td>required</td>
+                <td>选中的日期（格式：YYYY-MM-DD 或 YYYY-MM-DD HH:00）</td>
+              </tr>
+              <tr>
+                <td>title</td>
+                <td>String</td>
+                <td>'Usage Details'</td>
+                <td>模态框标题</td>
+              </tr>
+            </tbody>
+          </table>
+          <h4>Events</h4>
+          <table class="api-table">
+            <tbody>
+              <tr>
+                <td>@update:show</td>
+                <td>(value) => void</td>
+                <td>关闭模态框时触发</td>
+              </tr>
+              <tr>
+                <td>@close</td>
+                <td>() => void</td>
+                <td>点击关闭按钮时触发</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -322,6 +715,11 @@ import EmptyState from '../base/EmptyState.vue'
 import BudgetOverview from '../business/BudgetOverview.vue'
 import BudgetListItem from '../business/BudgetListItem.vue'
 import BudgetForm from '../business/BudgetForm.vue'
+import ConfigCard from '../business/ConfigCard.vue'
+import WorkspaceCard from '../business/WorkspaceCard.vue'
+import WorkspaceSelector from '../business/WorkspaceSelector.vue'
+import TrendChart from '../business/TrendChart.vue'
+import TrendDetailModal from '../business/TrendDetailModal.vue'
 
 const router = useRouter()
 const { currentTheme, setTheme } = useTheme()
@@ -335,6 +733,44 @@ const demoBudgets = ref([
   { config_name: 'glm-4.7', period: 'daily', status: 'exceeded', is_enabled: false }
 ])
 
+const demoConfig = ref({
+  name: 'glm-pro',
+  model: 'glm-4-pro',
+  isDefault: true,
+  createdAt: '2026-04-01'
+})
+
+const demoWorkspace = ref({
+  id: 1,
+  name: 'my-project',
+  path: 'C:/Users/Administrator/projects/my-project',
+  configCount: 3,
+  createdAt: '2026-04-01'
+})
+
+const demoWorkspaces = ref([
+  { id: 1, name: 'my-project', path: 'C:/Users/Administrator/projects/my-project' },
+  { id: 2, name: 'another-project', path: 'C:/Users/Administrator/projects/another-project' },
+  { id: 3, name: 'test-workspace', path: 'C:/Users/Administrator/projects/test-workspace' }
+])
+
+const selectedWorkspaceDemo = ref(null)
+
+// Demo trend data
+const demoTrendData = ref([
+  { period: '2026-04-01', total_tokens: 45000, estimated_cost: 0.45 },
+  { period: '2026-04-02', total_tokens: 52000, estimated_cost: 0.52 },
+  { period: '2026-04-03', total_tokens: 38000, estimated_cost: 0.38 },
+  { period: '2026-04-04', total_tokens: 61000, estimated_cost: 0.61 },
+  { period: '2026-04-05', total_tokens: 48000, estimated_cost: 0.48 },
+  { period: '2026-04-06', total_tokens: 55000, estimated_cost: 0.55 },
+  { period: '2026-04-07', total_tokens: 43000, estimated_cost: 0.43 }
+])
+
+const showTrendModalDemo = ref(false)
+const demoSelectedDate = ref('2026-04-05')
+
+// Demo data for Budget Form and other components
 const demoBudgetItem = ref({
   config_name: 'glm-pro',
   period: 'daily',
@@ -489,6 +925,45 @@ const toggleCompleteBudget = (budget) => {
   if (index !== -1) {
     completeBudgets.value[index].is_enabled = budget.is_enabled
   }
+}
+
+// New component handlers
+const handleConfigView = (config) => {
+  console.log('View config:', config)
+}
+
+const handleConfigEdit = (config) => {
+  console.log('Edit config:', config)
+}
+
+const handleConfigDelete = (config) => {
+  console.log('Delete config:', config)
+}
+
+const handleConfigSetDefault = (config) => {
+  console.log('Set default config:', config)
+}
+
+const handleWorkspaceView = (workspace) => {
+  console.log('View workspace:', workspace)
+}
+
+const handleWorkspaceDelete = (workspace) => {
+  console.log('Delete workspace:', workspace)
+}
+
+const handleWorkspaceChange = (value) => {
+  console.log('Workspace changed to:', value)
+}
+
+const handleTrendClick = (dataPoint) => {
+  console.log('Trend clicked:', dataPoint)
+  demoSelectedDate.value = dataPoint.date
+  showTrendModalDemo.value = true
+}
+
+const openTrendModal = () => {
+  showTrendModalDemo.value = true
 }
 </script>
 

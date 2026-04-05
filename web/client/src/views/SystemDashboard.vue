@@ -198,7 +198,7 @@
       <div class="section-header">
         <h2 class="section-title">
           <span class="title-line"></span>
-          Token Usage Trend
+          {{ chartTitle }}
         </h2>
         <div class="chart-legend">
           <span class="legend-item">
@@ -214,76 +214,20 @@
 
       <div class="chart-container">
         <div ref="trendChart" class="trend-chart"></div>
-      </div>
-    </div>
-
-    <!-- Records List -->
-    <div class="records-section">
-      <div class="section-header">
-        <h2 class="section-title">
-          <span class="title-line"></span>
-          Recent Usage Records
-        </h2>
-        <div class="records-info">
-          Total: {{ totalRecords }} records
+        <div class="chart-hint">
+          <span class="hint-icon">👆</span>
+          <span class="hint-text">{{ chartHint }}</span>
         </div>
       </div>
-
-      <div class="records-table-wrapper">
-        <table class="records-table">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Config</th>
-              <th>Model</th>
-              <th>Input</th>
-              <th>Output</th>
-              <th>Total</th>
-              <th>Cost</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(record, index) in paginatedRecords"
-              :key="record.id"
-              :style="{ animationDelay: `${index * 30}ms` }"
-              class="record-row"
-            >
-              <td class="time-cell">{{ formatTime(record.timestamp) }}</td>
-              <td class="config-cell">
-                <span class="config-badge">{{ record.config_name }}</span>
-              </td>
-              <td class="model-cell">{{ record.model_name }}</td>
-              <td class="number-cell">{{ formatNumber(record.input_tokens) }}</td>
-              <td class="number-cell">{{ formatNumber(record.output_tokens) }}</td>
-              <td class="number-cell highlight">{{ formatNumber(record.total_tokens) }}</td>
-              <td class="cost-cell">${{ record.estimated_cost?.toFixed(4) || '0.0000' }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Pagination -->
-      <div class="pagination">
-        <button
-          :class="['page-btn', { disabled: currentPage === 1 }]"
-          :disabled="currentPage === 1"
-          @click="currentPage--"
-        >
-          ‹
-        </button>
-        <span v-for="page in visiblePages" :key="page" :class="['page-number', { active: page === currentPage }]">
-          {{ page }}
-        </span>
-        <button
-          :class="['page-btn', { disabled: currentPage === totalPages }]"
-          :disabled="currentPage === totalPages"
-          @click="currentPage++"
-        >
-          ›
-        </button>
-      </div>
     </div>
+
+    <!-- 趋势详情模态框 -->
+    <TrendDetailModal
+      :show="showTrendDetail"
+      :selected-date="selectedTrendDate"
+      title="Token Usage Details"
+      @update:show="showTrendDetail = $event"
+    />
   </div>
 </template>
 
@@ -292,9 +236,31 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import axios from 'axios'
+import TrendDetailModal from '@/components/business/TrendDetailModal.vue'
 
 const API_BASE = '/api'
 const router = useRouter()
+
+// 趋势详情模态框
+const showTrendDetail = ref(false)
+const selectedTrendDate = ref('')
+
+// 计算属性
+const chartTitle = computed(() => {
+  const titles = {
+    today: "Today's Hourly Trend (0:00 - 23:00)",
+    week: 'Weekly Token Usage Trend',
+    month: 'Monthly Token Usage Trend'
+  }
+  return titles[selectedRange.value] || 'Token Usage Trend'
+})
+
+const chartHint = computed(() => {
+  if (selectedRange.value === 'today') {
+    return 'Click on any hour to view detailed records'
+  }
+  return 'Click on data points to view detailed records'
+})
 
 // 数据
 const selectedRange = ref('today')
@@ -332,38 +298,8 @@ const budgetStats = ref({
   exceeded: 0
 })
 
-const records = ref([])
-const currentPage = ref(1)
-const pageSize = 10
-const totalRecords = ref(0)
-
 const trendChart = ref(null)
 let chartInstance = null
-
-// 计算属性
-const totalPages = computed(() => Math.ceil(totalRecords.value / pageSize))
-
-const visiblePages = computed(() => {
-  const pages = []
-  const maxVisible = 5
-  let start = Math.max(1, currentPage.value - Math.floor(maxVisible / 2))
-  let end = Math.min(totalPages.value, start + maxVisible - 1)
-
-  if (end - start < maxVisible - 1) {
-    start = Math.max(1, end - maxVisible + 1)
-  }
-
-  for (let i = start; i <= end; i++) {
-    pages.push(i)
-  }
-  return pages
-})
-
-const paginatedRecords = computed(() => {
-  const start = (currentPage.value - 1) * pageSize
-  const end = start + pageSize
-  return records.value.slice(start, end)
-})
 
 // 方法
 // 退出全屏并返回统计页面
@@ -395,17 +331,6 @@ const selectRange = (range) => {
 const formatNumber = (num) => {
   if (!num) return '0'
   return num.toLocaleString()
-}
-
-const formatTime = (timestamp) => {
-  if (!timestamp) return '-'
-  const date = new Date(timestamp)
-  return date.toLocaleString('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
 }
 
 // 获取配置统计
@@ -475,37 +400,35 @@ const fetchTokenData = async () => {
   try {
     loading.value = true
 
-    // 获取汇总数据
+    // 构建通用筛选参数
+    const baseParams = {
+      days: getDaysFromRange(selectedRange.value)
+    }
+    if (selectedConfig.value) {
+      baseParams.config_name = selectedConfig.value
+    }
+    if (selectedWorkspace.value) {
+      baseParams.workspace_id = selectedWorkspace.value
+    }
+
+    // 获取汇总数据（应用筛选）
     const summaryRes = await axios.get(`${API_BASE}/stats/summary`, {
-      params: {
-        days: getDaysFromRange(selectedRange.value)
-      }
+      params: baseParams
     })
 
     tokenStats.value = summaryRes.data.total || { total_tokens: 0, total_cost: 0, sessions: 0 }
 
-    // 获取趋势数据
+    // 获取趋势数据（应用筛选）
+    const granularity = selectedRange.value === 'today' ? 'hourly' : 'daily'
     const trendRes = await axios.get(`${API_BASE}/stats/trend`, {
       params: {
-        granularity: 'daily',
-        days: getDaysFromRange(selectedRange.value)
+        ...baseParams,
+        granularity
       }
     })
 
+    // 后端已经确保返回完整的24小时数据，直接使用
     updateChart(trendRes.data)
-
-    // 获取记录
-    const params = { limit: 100 }
-    if (selectedConfig.value) {
-      params.config_name = selectedConfig.value
-    }
-    if (selectedWorkspace.value) {
-      params.workspaceId = selectedWorkspace.value
-    }
-    const recordsRes = await axios.get(`${API_BASE}/stats/records`, { params })
-
-    records.value = recordsRes.data
-    totalRecords.value = recordsRes.data.length
   } catch (error) {
     console.error('Failed to fetch token data:', error)
   } finally {
@@ -520,6 +443,19 @@ const getDaysFromRange = (range) => {
     month: 30
   }
   return daysMap[range] || 30
+}
+
+// 从period字符串中提取小时
+const extractHourFromPeriod = (period) => {
+  if (!period) return null
+
+  // 尝试匹配 "YYYY-MM-DD HH:00" 或 "HH:MM" 格式
+  const fullMatch = period.match(/(\d{1,2}):/)
+  if (fullMatch) {
+    return parseInt(fullMatch[1])
+  }
+
+  return null
 }
 
 const initChart = () => {
@@ -560,7 +496,9 @@ const initChart = () => {
       },
       axisLabel: {
         color: '#6b7280',
-        fontFamily: 'JetBrains Mono'
+        fontFamily: 'JetBrains Mono',
+        interval: 'auto',
+        rotate: 0
       }
     },
     yAxis: {
@@ -587,6 +525,8 @@ const initChart = () => {
         type: 'line',
         smooth: true,
         data: [],
+        symbol: 'circle',
+        symbolSize: 8,
         lineStyle: {
           color: '#00f0ff',
           width: 2
@@ -605,7 +545,19 @@ const initChart = () => {
           }
         },
         itemStyle: {
-          color: '#00f0ff'
+          color: '#00f0ff',
+          borderColor: '#00f0ff',
+          borderWidth: 2
+        },
+        emphasis: {
+          itemStyle: {
+            color: '#fff',
+            borderColor: '#00f0ff',
+            borderWidth: 3,
+            shadowBlur: 10,
+            shadowColor: '#00f0ff'
+          },
+          scale: 1.5
         }
       },
       {
@@ -613,18 +565,47 @@ const initChart = () => {
         type: 'line',
         smooth: true,
         data: [],
+        symbol: 'circle',
+        symbolSize: 8,
         lineStyle: {
           color: '#ff9f1c',
           width: 2
         },
         itemStyle: {
-          color: '#ff9f1c'
+          color: '#ff9f1c',
+          borderColor: '#ff9f1c',
+          borderWidth: 2
+        },
+        emphasis: {
+          itemStyle: {
+            color: '#fff',
+            borderColor: '#ff9f1c',
+            borderWidth: 3,
+            shadowBlur: 10,
+            shadowColor: '#ff9f1c'
+          },
+          scale: 1.5
         }
       }
     ]
   }
 
   chartInstance.setOption(option)
+
+  // 先清理可能存在的旧事件监听器
+  chartInstance.off('click')
+
+  // 添加图表点击事件（下钻功能）
+  chartInstance.on('click', (params) => {
+    console.log('Chart clicked:', params) // 调试日志
+    if (params.componentType === 'series' && params.seriesType === 'line') {
+      // 获取点击的数据点日期
+      const clickedDate = params.name
+      console.log('Clicked date:', clickedDate) // 调试日志
+      selectedTrendDate.value = clickedDate
+      showTrendDetail.value = true
+    }
+  })
 }
 
 const updateChart = (data) => {
@@ -634,10 +615,23 @@ const updateChart = (data) => {
   const tokens = data.map(d => d.total_tokens || 0)
   const costs = data.map(d => d.estimated_cost || 0)
 
+  // 判断是否为小时数据
+  const isHourlyData = selectedRange.value === 'today' ||
+                      (dates.length > 0 && dates[0] && dates[0].includes(':'))
+
+  const xAxisConfig = {
+    data: dates,
+    axisLabel: {
+      color: '#6b7280',
+      fontFamily: 'JetBrains Mono',
+      // 24小时数据时，调整标签显示策略
+      interval: isHourlyData && dates.length === 24 ? 'auto' : 'auto',
+      rotate: isHourlyData && dates.length === 24 ? 45 : 0
+    }
+  }
+
   chartInstance.setOption({
-    xAxis: {
-      data: dates
-    },
+    xAxis: xAxisConfig,
     series: [
       { data: tokens },
       { data: costs }
@@ -674,8 +668,25 @@ onMounted(() => {
 })
 
 watch([selectedRange, selectedConfig, selectedWorkspace], () => {
-  currentPage.value = 1
   fetchTokenData()
+})
+
+watch(selectedRange, () => {
+  // 切换时间范围时，重新绑定点击事件以确保生效
+  if (chartInstance) {
+    // 先移除所有点击事件监听器（ECharts 不支持直接移除，需要重新初始化）
+    // 重新绑定点击事件
+    chartInstance.off('click')
+    chartInstance.on('click', (params) => {
+      console.log('Chart clicked:', params) // 调试日志
+      if (params.componentType === 'series' && params.seriesType === 'line') {
+        const clickedDate = params.name
+        console.log('Clicked date:', clickedDate) // 调试日志
+        selectedTrendDate.value = clickedDate
+        showTrendDetail.value = true
+      }
+    })
+  }
 })
 </script>
 
@@ -1171,151 +1182,45 @@ watch([selectedRange, selectedConfig, selectedWorkspace], () => {
 
 .chart-container {
   height: 300px;
+  position: relative;
+}
+
+.chart-hint {
+  position: absolute;
+  bottom: 0.5rem;
+  right: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  border-radius: 4px;
+  font-size: 0.75rem;
+  color: rgba(0, 240, 255, 0.8);
+  pointer-events: none;
+  animation: fadeIn 1s ease-in-out;
+}
+
+.hint-icon {
+  font-size: 1rem;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .trend-chart {
   width: 100%;
   height: 100%;
-}
-
-/* 记录列表 */
-.records-section {
-  position: relative;
-  z-index: 1;
-  background: rgba(13, 21, 37, 0.8);
-  border: 1px solid rgba(0, 240, 255, 0.1);
-  padding: 1.5rem;
-}
-
-.records-info {
-  font-size: 0.75rem;
-  color: #6b7280;
-}
-
-.records-table-wrapper {
-  overflow-x: auto;
-  margin-bottom: 1rem;
-}
-
-.records-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.records-table th {
-  text-align: left;
-  padding: 1rem;
-  font-size: 0.75rem;
-  color: #6b7280;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  border-bottom: 1px solid rgba(0, 240, 255, 0.1);
-}
-
-.record-row {
-  animation: rowFadeIn 0.3s ease-out forwards;
-  opacity: 0;
-  transition: background 0.3s ease;
-}
-
-@keyframes rowFadeIn {
-  from {
-    opacity: 0;
-    transform: translateX(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.record-row:hover {
-  background: rgba(0, 240, 255, 0.05);
-}
-
-.records-table td {
-  padding: 1rem;
-  font-size: 0.875rem;
-  border-bottom: 1px solid rgba(0, 240, 255, 0.05);
-}
-
-.config-badge {
-  padding: 0.25rem 0.5rem;
-  background: rgba(0, 240, 255, 0.1);
-  border: 1px solid rgba(0, 240, 255, 0.3);
-  border-radius: 4px;
-  font-size: 0.75rem;
-  color: #00f0ff;
-}
-
-.number-cell {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.number-cell.highlight {
-  color: #00f0ff;
-  font-weight: 700;
-}
-
-.cost-cell {
-  font-variant-numeric: tabular-nums;
-  color: #ff9f1c;
-}
-
-/* 分页 */
-.pagination {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.page-btn {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 240, 255, 0.05);
-  border: 1px solid rgba(0, 240, 255, 0.2);
-  color: #e8eaed;
   cursor: pointer;
-  transition: all 0.3s ease;
-  font-size: 1.25rem;
-}
-
-.page-btn:hover:not(.disabled) {
-  background: rgba(0, 240, 255, 0.2);
-  border-color: #00f0ff;
-}
-
-.page-btn.disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
-
-.page-number {
-  min-width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 0.5rem;
-  font-size: 0.875rem;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  border-radius: 4px;
-}
-
-.page-number:hover {
-  background: rgba(0, 240, 255, 0.1);
-}
-
-.page-number.active {
-  background: #00f0ff;
-  color: #0a0e27;
-  font-weight: 700;
 }
 
 /* 响应式 */

@@ -54,8 +54,8 @@ defineProps({
 .page-header {
   position: relative;
   z-index: 10;
-  margin-bottom: var(--gnc-spacing-8);
-  padding: var(--gnc-spacing-8) 0;
+  margin-bottom: var(--gnc-spacing-4);
+  padding: var(--gnc-spacing-4) 0;
 }
 
 .page-header__content {

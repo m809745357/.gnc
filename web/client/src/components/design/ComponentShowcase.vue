@@ -5,7 +5,7 @@
       <h1 class="showcase-title">GNC Design System</h1>
       <p class="showcase-subtitle">组件展示 - Component Showcase</p>
       <div class="showcase-meta">
-        <Badge variant="primary" dot>22 Components</Badge>
+        <Badge variant="primary" dot>32 Components</Badge>
         <Badge variant="success">Ready</Badge>
       </div>
     </header>
