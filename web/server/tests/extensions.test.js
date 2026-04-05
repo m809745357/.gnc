@@ -86,3 +86,41 @@ describe('ExtensionService.getExtensions', () => {
     expect(Array.isArray(result.items[0].tags)).toBe(true);
   });
 });
+
+describe('ExtensionService.getExtension', () => {
+  beforeEach(async () => {
+    // 清理测试数据
+    try {
+      await db.execute('DELETE FROM extensions WHERE name LIKE \'test-%\'');
+    } catch (e) {
+      // 表可能还不存在，忽略
+    }
+  });
+
+  test('should return null for non-existent extension', async () => {
+    const result = await ExtensionService.getExtension(99999);
+    expect(result).toBeNull();
+  });
+
+  test('should return extension by id', async () => {
+    // 创建一个测试扩展
+    const result = await db.execute(
+      `INSERT INTO extensions (name, type, description, content, tags, category, version, author)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ['test-get-extension', 'command', 'Test description', 'console.log("test")', JSON.stringify(['test']), 'productivity', '1.0.0', 'test-author']
+    );
+
+    const extension = await ExtensionService.getExtension(result.insertId);
+
+    expect(extension).not.toBeNull();
+    expect(extension).toMatchObject({
+      id: result.insertId,
+      name: 'test-get-extension',
+      type: 'command',
+      description: 'Test description',
+      version: '1.0.0',
+      author: 'test-author'
+    });
+    expect(Array.isArray(extension.tags)).toBe(true);
+  });
+});

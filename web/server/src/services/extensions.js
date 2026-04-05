@@ -75,7 +75,18 @@ async function getExtensions(options = {}) {
   };
 }
 
+/**
+ * 获取单个扩展
+ * @param {number} id - 扩展 ID
+ * @returns {Promise<object|null>} 扩展对象或 null
+ */
+async function getExtension(id) {
+  const rows = await db.query('SELECT * FROM extensions WHERE id = ?', [id]);
+  return normalizeExtension(rows[0]);
+}
+
 module.exports = {
   normalizeExtension,
-  getExtensions
+  getExtensions,
+  getExtension
 };
