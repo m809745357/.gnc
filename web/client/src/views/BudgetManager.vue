@@ -110,13 +110,13 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import axios from 'axios'
-import Button from '@components/base/Button.vue'
-import Modal from './base/Modal.vue'
-import EmptyState from './base/EmptyState.vue'
-import ConfirmDialog from './base/ConfirmDialog.vue'
-import BudgetOverview from './business/BudgetOverview.vue'
-import BudgetListItem from './business/BudgetListItem.vue'
-import BudgetForm from './business/BudgetForm.vue'
+import Button from '@/components/base/Button.vue'
+import Modal from '@/components/base/Modal.vue'
+import EmptyState from '@/components/base/EmptyState.vue'
+import ConfirmDialog from '@/components/base/ConfirmDialog.vue'
+import BudgetOverview from '@/components/business/BudgetOverview.vue'
+import BudgetListItem from '@/components/business/BudgetListItem.vue'
+import BudgetForm from '@/components/business/BudgetForm.vue'
 
 const API_BASE = '/api/budgets'
 

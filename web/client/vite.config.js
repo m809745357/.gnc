@@ -24,8 +24,13 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:3001',
         changeOrigin: true
-      }
+      },
       // WebSocket 不使用代理，直接连接
+      '/ws': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+        ws: true
+      }
     }
   },
   build: {

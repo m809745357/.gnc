@@ -49,3 +49,4 @@ coverage/
 .claude/settings.local.json
 
 data/web/server/.env
+/.superpowers/

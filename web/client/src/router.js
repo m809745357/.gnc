@@ -1,27 +1,28 @@
 // web/client/src/router.js
 import { createRouter, createWebHistory } from 'vue-router';
-import ConfigList from './components/ConfigList.vue';
-import WorkspaceList from './components/WorkspaceList.vue';
-import WorkspaceDetail from './components/WorkspaceDetail.vue';
+import ConfigList from './views/ConfigList.vue';
+import WorkspaceList from './views/WorkspaceList.vue';
 import NotificationSettings from './views/NotificationSettings.vue';
-import TokenStats from './components/TokenStats.vue';
-import SystemDashboard from './components/SystemDashboard.vue';
-import BudgetManager from './components/BudgetManager.vue';
-import DialogueStats from './pages/DialogueStats.vue';
+import TokenStats from './views/TokenStats.vue';
+import SystemDashboard from './views/SystemDashboard.vue';
+import BudgetManager from './views/BudgetManager.vue';
+import DialogueStats from './views/DialogueStats.vue';
 import TerminalView from './views/TerminalView.vue';
+import ComponentShowcase from './components/design/ComponentShowcase.vue';
+import BusinessShowcase from './components/design/BusinessShowcase.vue';
 
 const routes = [
   { path: '/', redirect: '/config' },
   { path: '/config', name: 'config-list', component: ConfigList },
   { path: '/workspaces', name: 'workspace-list', component: WorkspaceList },
-  { path: '/workspaces/new', name: 'workspace-new', component: WorkspaceDetail },
-  { path: '/workspaces/:id', name: 'workspace-detail', component: WorkspaceDetail },
   { path: '/notifications', name: 'notification-settings', component: NotificationSettings },
   { path: '/stats', name: 'token-stats', component: TokenStats },
   { path: '/dashboard', name: 'system-dashboard', component: SystemDashboard },
   { path: '/budgets', name: 'budget-manager', component: BudgetManager },
   { path: '/dialogue', name: 'dialogue-stats', component: DialogueStats },
-  { path: '/terminal', name: 'terminal', component: TerminalView }
+  { path: '/terminal', name: 'terminal', component: TerminalView },
+  { path: '/design', name: 'component-showcase', component: ComponentShowcase },
+  { path: '/business-design', name: 'business-showcase', component: BusinessShowcase }
 ];
 
 const router = createRouter({

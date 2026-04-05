@@ -9,10 +9,10 @@ const dialogueDB = require('../services/dialogueDB');
 const textAnalysis = require('../services/textAnalysis');
 
 /**
- * GET /api/dialogue-stats/stats
+ * GET /api/dialogue/stats
  * 获取统计概览
  */
-router.get('/stats', async (req, res) => {
+router.get('/dialogue/stats', async (req, res) => {
   try {
     const stats = await dialogueDB.getStatsOverview();
     res.json({
@@ -29,13 +29,13 @@ router.get('/stats', async (req, res) => {
 });
 
 /**
- * GET /api/dialogue-stats/trend
+ * GET /api/dialogue/trend
  * 获取趋势数据
  * Query params:
  *   - start: 开始日期 (YYYY-MM-DD)
  *   - end: 结束日期 (YYYY-MM-DD)
  */
-router.get('/trend', async (req, res) => {
+router.get('/dialogue/trend', async (req, res) => {
   try {
     const { start, end } = req.query;
 
@@ -62,14 +62,14 @@ router.get('/trend', async (req, res) => {
 });
 
 /**
- * GET /api/dialogue-stats/words
+ * GET /api/dialogue/words
  * 获取词频统计
  * Query params:
  *   - limit: 返回数量限制 (默认 50)
  *   - start: 开始日期 (可选)
  *   - end: 结束日期 (可选)
  */
-router.get('/words', async (req, res) => {
+router.get('/dialogue/words', async (req, res) => {
   try {
     const limit = parseInt(req.query.limit) || 50;
     const { start, end } = req.query;
@@ -90,12 +90,12 @@ router.get('/words', async (req, res) => {
 });
 
 /**
- * GET /api/dialogue-stats/keywords
+ * GET /api/dialogue/keywords
  * 获取关键词统计
  * Query params:
  *   - limit: 返回数量限制 (默认 50)
  */
-router.get('/keywords', async (req, res) => {
+router.get('/dialogue/keywords', async (req, res) => {
   try {
     const limit = parseInt(req.query.limit) || 50;
 
@@ -115,14 +115,14 @@ router.get('/keywords', async (req, res) => {
 });
 
 /**
- * GET /api/dialogue-stats/commands
+ * GET /api/dialogue/commands
  * 获取指令统计
  * Query params:
  *   - limit: 返回数量限制 (默认 20)
  *   - start: 开始日期 (可选)
  *   - end: 结束日期 (可选)
  */
-router.get('/commands', async (req, res) => {
+router.get('/dialogue/commands', async (req, res) => {
   try {
     const limit = parseInt(req.query.limit) || 20;
     const { start, end } = req.query;
@@ -143,7 +143,7 @@ router.get('/commands', async (req, res) => {
 });
 
 /**
- * POST /api/dialogue-stats/dialogue
+ * POST /api/dialogue/dialogue
  * 记录对话
  * Body:
  *   - content: 对话内容
@@ -152,7 +152,7 @@ router.get('/commands', async (req, res) => {
  *   - session_id: 会话 ID
  *   - config_name: 配置名称
  */
-router.post('/dialogue', async (req, res) => {
+router.post('/dialogue/dialogue', async (req, res) => {
   try {
     const { content, workspace, workspace_id, session_id, config_name } = req.body;
 
@@ -221,7 +221,7 @@ router.post('/dialogue', async (req, res) => {
 });
 
 /**
- * GET /api/dialogue-stats/dialogues
+ * GET /api/dialogue/dialogues
  * 获取对话记录列表
  * Query params:
  *   - workspace_id: 工作区 ID (可选)
@@ -231,7 +231,7 @@ router.post('/dialogue', async (req, res) => {
  *   - config_name: 配置名称 (可选)
  *   - limit: 返回数量限制 (可选)
  */
-router.get('/dialogues', async (req, res) => {
+router.get('/dialogue/dialogues', async (req, res) => {
   try {
     const filters = {
       workspace_id: req.query.workspace_id,
@@ -265,12 +265,12 @@ router.get('/dialogues', async (req, res) => {
 });
 
 /**
- * DELETE /api/dialogue-stats/cleanup
+ * DELETE /api/dialogue/cleanup
  * 清理旧数据
  * Body:
  *   - days: 保留天数 (默认 90)
  */
-router.delete('/cleanup', async (req, res) => {
+router.delete('/dialogue/cleanup', async (req, res) => {
   try {
     const { days } = req.body;
     const retentionDays = parseInt(days) || 90;

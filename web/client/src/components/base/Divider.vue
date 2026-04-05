@@ -1,26 +1,24 @@
 <template>
-  <div class="gnc-divider" :class="dividerClasses">
+  <div class="divider-wrapper">
     <!-- 装饰性光点 -->
-    <span class="gnc-divider-dot gnc-divider-dot--start"></span>
+    <span class="divider-dot divider-dot--start"></span>
 
     <!-- 分割线主体 -->
-    <div class="gnc-divider-line">
+    <div class="divider-line">
       <!-- 扫描线效果 -->
-      <div class="gnc-divider-scan"></div>
+      <div class="divider-scan"></div>
     </div>
 
     <!-- 可选文本标签 -->
-    <span v-if="text" class="gnc-divider-label">
-      <span class="gnc-divider-label-text">{{ text }}</span>
-      <!-- 标签两侧的装饰线 -->
-      <span class="gnc-divider-label-deco"></span>
+    <span v-if="text" class="divider-label">
+      <span class="divider-label-text">{{ text }}</span>
+    </span>
+
+    <div v-if="!text" class="divider-line">
+      <div class="divider-scan"></div>
     </div>
 
-    <div class="gnc-divider-line">
-      <div class="gnc-divider-scan"></div>
-    </div>
-
-    <span class="gnc-divider-dot gnc-divider-dot--end"></span>
+    <span class="divider-dot divider-dot--end"></span>
   </div>
 </template>
 
@@ -28,11 +26,6 @@
 import { computed } from 'vue'
 
 const props = defineProps({
-  orientation: {
-    type: String,
-    default: 'horizontal',
-    validator: (value) => ['horizontal', 'vertical'].includes(value)
-  },
   text: {
     type: String,
     default: ''
@@ -40,50 +33,51 @@ const props = defineProps({
   dashed: {
     type: Boolean,
     default: false
+  },
+  orientation: {
+    type: String,
+    default: 'horizontal',
+    validator: (value) => ['horizontal', 'vertical'].includes(value)
   }
 })
 
 const dividerClasses = computed(() => ({
-  [`gnc-divider--${props.orientation}`]: props.orientation,
-  'gnc-divider--dashed': props.dashed,
-  'gnc-divider--with-text': props.text
+  'divider--dashed': props.dashed,
+  'divider--vertical': props.orientation === 'vertical'
 }))
 </script>
 
 <style scoped>
-.gnc-divider {
-  position: relative;
+/* Divider Wrapper */
+.divider-wrapper {
   display: flex;
   align-items: center;
-  gap: var(--gnc-spacing-4);
+  gap: 1rem;
   width: 100%;
-  padding: var(--gnc-spacing-4) 0;
+  padding: 1rem 0;
 }
 
-.gnc-divider--vertical {
-  flex-direction: column;
-  width: auto;
-  height: 100%;
-  padding: 0 var(--gnc-spacing-4);
+.divider-wrapper:has(.divider-label) {
+  gap: 0.5rem;
 }
 
-/* 装饰性光点 */
-.gnc-divider-dot {
+/* Divider Dot */
+.divider-dot {
   width: 6px;
   height: 6px;
-  border-radius: var(--gnc-radius-full);
-  background: var(--gnc-primary);
-  box-shadow: 0 0 8px var(--gnc-primary),
-              0 0 12px var(--gnc-primary-dim);
+  border-radius: 50%;
+  background: #00f0ff;
+  box-shadow: 0 0 8px #00f0ff,
+              0 0 12px rgba(0, 240, 255, 0.3);
   flex-shrink: 0;
   animation: dot-pulse 2s ease-in-out infinite;
 }
 
-.gnc-divider-dot--start {
+.divider-dot--start {
   animation-delay: 0s;
 }
 
-.gnc-divider-dot--end {
+.divider-dot--end {
   animation-delay: 1s;
 }
 
@@ -98,56 +92,30 @@ const dividerClasses = computed(() => ({
   }
 }
 
-/* 分割线主体 */
-.gnc-divider-line {
+/* Divider Line */
+.divider-line {
   flex: 1;
   height: 1px;
   position: relative;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    var(--gnc-border-default) 10%,
-    var(--gnc-border-strong) 50%,
-    var(--gnc-border-default) 90%,
+    rgba(0, 240, 255, 0.2) 10%,
+    rgba(0, 240, 255, 0.4) 50%,
+    rgba(0, 240, 255, 0.2) 90%,
     transparent 100%
   );
 }
 
-.gnc-divider--vertical .gnc-divider-line {
-  width: 1px;
-  height: auto;
-  background: linear-gradient(
-    180deg,
-    transparent 0%,
-    var(--gnc-border-default) 10%,
-    var(--gnc-border-strong) 50%,
-    var(--gnc-border-default) 90%,
-    transparent 100%
-  );
-}
-
-/* 扫描线效果 */
-.gnc-divider-scan {
+/* Divider Scan Line */
+.divider-scan {
   position: absolute;
   inset: 0;
   opacity: 0.15;
   pointer-events: none;
   animation: divider-scan 3s linear infinite;
-}
-
-.gnc-divider--horizontal .gnc-divider-scan {
   background: repeating-linear-gradient(
     90deg,
-    transparent 0px,
-    rgba(0, 240, 255, 0.3) 1px,
-    transparent 2px,
-    transparent 10px
-  );
-}
-
-.gnc-divider--vertical .gnc-divider-scan {
-  background: repeating-linear-gradient(
-    0deg,
     transparent 0px,
     rgba(0, 240, 255, 0.3) 1px,
     transparent 2px,
@@ -164,56 +132,70 @@ const dividerClasses = computed(() => ({
   }
 }
 
-/* 虚线变体 */
-.gnc-divider--dashed .gnc-divider-line {
+/* Dashed variant */
+.divider--dashed .divider-line {
   background-image: linear-gradient(
     90deg,
-    var(--gnc-border-default) 50%,
+    rgba(0, 240, 255, 0.2) 50%,
     transparent 50%
   );
   background-size: 10px 1px;
 }
 
-.gnc-divider--vertical.gnc-divider--dashed .gnc-divider-line {
-  background-image: linear-gradient(
-    180deg,
-    var(--gnc-border-default) 50%,
-    transparent 50%
-  );
-  background-size: 1px 10px;
-}
-
-/* 文本标签 */
-.gnc-divider-label {
+/* Divider Label */
+.divider-label {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 var(--gnc-spacing-4);
+  padding: 0 1rem;
   flex-shrink: 0;
 }
 
-.gnc-divider-label-text {
-  font-family: var(--gnc-font-mono);
-  font-size: var(--gnc-text-xs);
-  font-weight: var(--gnc-font-semibold);
-  color: var(--gnc-primary);
-  letter-spacing: var(--gnc-tracking-wider);
+.divider-label-text {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: #00f0ff;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  background: var(--gnc-bg-secondary);
-  padding: var(--gnc-spacing-1) var(--gnc-spacing-3);
-  border: 1px solid var(--gnc-primary-border);
-  border-radius: var(--gnc-radius-sm);
-  box-shadow: 0 0 10px var(--gnc-primary-dim);
+  background: #0d1525;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  border-radius: 4px;
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.1);
   position: relative;
   z-index: 1;
 }
 
-.gnc-divider-label-deco {
-  position: absolute;
-  inset: 0;
-  border: 1px dashed var(--gnc-primary-border);
-  border-radius: inherit;
-  opacity: 0.3;
+/* Vertical Divider */
+.divider--vertical {
+  flex-direction: column;
+  width: auto;
+  height: 100%;
+  padding: 0 1rem;
+}
+
+.divider--vertical .divider-line {
+  width: 1px;
+  height: auto;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(0, 240, 255, 0.2) 10%,
+    rgba(0, 240, 255, 0.4) 50%,
+    rgba(0, 240, 255, 0.2) 90%,
+    transparent 100%
+  );
+}
+
+.divider--vertical .divider-scan {
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0px,
+    rgba(0, 240, 255, 0.3) 1px,
+    transparent 2px,
+    transparent 10px
+  );
 }
 </style>

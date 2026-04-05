@@ -180,7 +180,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { useTerminal } from '@/composables/useTerminal';
-import TerminalSession from '@/components/TerminalSession.vue';
+import TerminalSession from '@/components/business/TerminalSession.vue';
 
 // 使用 terminal composable
 const {

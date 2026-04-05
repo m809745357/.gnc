@@ -24,9 +24,6 @@
           <slot name="actions"></slot>
         </div>
       </div>
-
-      <!-- 装饰线 -->
-      <div class="page-header__line"></div>
     </div>
   </header>
 </template>
@@ -48,92 +45,86 @@ defineProps({
   variant: {
     type: String,
     default: 'default',
-    validator: (value) => ['default', 'compact', 'minimal'].includes(value)
+    validator: (value) => ['default', 'compact', 'centered'].includes(value)
   }
-});
+})
 </script>
 
 <style scoped>
-/* 基础样式 */
 .page-header {
   position: relative;
   z-index: 10;
-  margin-bottom: 2rem;
-  padding-top: 1rem;
+  margin-bottom: var(--gnc-spacing-8);
+  padding: var(--gnc-spacing-8) 0;
 }
 
 .page-header__content {
   display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gnc-spacing-6);
 }
 
-@media (min-width: 640px) {
-  .page-header__content {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-}
-
-/* 左侧区域 */
 .page-header__left {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: var(--gnc-spacing-4);
+  flex: 1;
 }
 
-/* 图标包装器 */
 .page-header__icon-wrapper {
   position: relative;
+  width: 3rem;
+  height: 3rem;
+  flex-shrink: 0;
 }
 
 .page-header__icon-glow {
   position: absolute;
   inset: -0.5rem;
-  background: rgba(0, 240, 255, 0.2);
-  border-radius: 0.5rem;
-  filter: blur(8px);
+  background: var(--gnc-primary-dim);
+  border-radius: var(--gnc-radius-lg);
+  filter: blur(0.75rem);
+  opacity: 0.4;
 }
 
 .page-header__icon-box {
   position: relative;
-  width: 3rem;
-  height: 3rem;
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--gnc-bg-secondary);
-  border: 1px solid rgba(0, 240, 255, 0.4);
-  border-radius: 0.5rem;
+  background: var(--gnc-bg-elevated);
+  border: 1px solid var(--gnc-primary-border);
+  border-radius: var(--gnc-radius-base);
 }
 
 .page-header__icon {
   font-size: 1.5rem;
-  color: var(--gnc-primary);
+  line-height: 1;
 }
 
-/* 标题区域 */
 .page-header__titles {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--gnc-spacing-1);
 }
 
 .page-header__title {
   font-family: var(--gnc-font-display);
-  font-size: 1.875rem;
+  font-size: var(--gnc-text-3xl);
   font-weight: var(--gnc-font-bold);
   color: var(--gnc-text-primary);
+  margin: 0;
   text-transform: uppercase;
-  letter-spacing: var(--gnc-tracking-wider);
-  line-height: var(--gnc-leading-tight);
+  letter-spacing: var(--gnc-tracking-wide);
 }
 
 .page-header__subtitle {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--gnc-spacing-2);
 }
 
 .page-header__dot {
@@ -141,42 +132,35 @@ defineProps({
   height: 0.375rem;
   background: var(--gnc-primary);
   border-radius: 50%;
-  animation: gnc-pulse 2s ease-in-out infinite;
+  animation: var(--gnc-animation-pulse) var(--gnc-duration-slow) ease-in-out infinite;
 }
 
 .page-header__subtitle-text {
-  font-size: 0.75rem;
-  color: rgba(0, 240, 255, 0.6);
+  font-size: var(--gnc-text-xs);
+  color: var(--gnc-primary-dim);
   font-family: var(--gnc-font-mono);
-  letter-spacing: var(--gnc-tracking-wide);
+  text-transform: uppercase;
+  letter-spacing: var(--gnc-tracking-wider);
 }
 
-/* 右侧操作区域 */
 .page-header__actions {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
+  gap: var(--gnc-spacing-3);
+  flex-shrink: 0;
 }
 
-/* 装饰线 */
-.page-header__line {
-  height: 1px;
-  margin-top: 1rem;
-  background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.5), transparent);
-}
-
-/* 变体样式 */
+/* Variant: compact */
 .page-header--compact {
-  margin-bottom: 1rem;
-  padding-top: 0;
+  padding: var(--gnc-spacing-6) 0;
+  margin-bottom: var(--gnc-spacing-6);
 }
 
 .page-header--compact .page-header__title {
-  font-size: 1.5rem;
+  font-size: var(--gnc-text-2xl);
 }
 
-.page-header--compact .page-header__icon-box {
+.page-header--compact .page-header__icon-wrapper {
   width: 2.5rem;
   height: 2.5rem;
 }
@@ -185,11 +169,30 @@ defineProps({
   font-size: 1.25rem;
 }
 
-.page-header--minimal .page-header__line {
-  display: none;
+/* Variant: centered */
+.page-header--centered .page-header__content {
+  justify-content: center;
+  text-align: center;
 }
 
-.page-header--minimal .page-header__subtitle {
-  display: none;
+.page-header--centered .page-header__left {
+  justify-content: center;
+}
+
+.page-header--centered .page-header__titles {
+  align-items: center;
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .page-header__content {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .page-header__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
 }
 </style>

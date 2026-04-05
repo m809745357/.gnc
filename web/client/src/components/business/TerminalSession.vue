@@ -3,33 +3,33 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue';
-import { Terminal } from 'xterm';
-import { FitAddon } from 'xterm-addon-fit';
-import { WebLinksAddon } from 'xterm-addon-web-links';
-import 'xterm/css/xterm.css';
+import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { Terminal } from 'xterm'
+import { FitAddon } from 'xterm-addon-fit'
+import { WebLinksAddon } from 'xterm-addon-web-links'
+import 'xterm/css/xterm.css'
 
 const props = defineProps({
   sessionId: {
     type: String,
-    required: true,
+    required: true
   },
   active: {
     type: Boolean,
-    default: false,
+    default: false
   },
   options: {
     type: Object,
-    default: () => ({}),
-  },
-});
+    default: () => ({})
+  }
+})
 
-const emit = defineEmits(['ready', 'data', 'close']);
+const emit = defineEmits(['ready', 'data', 'close', 'resize'])
 
-const terminalRef = ref(null);
-let terminal = null;
-let fitAddon = null;
-let ws = null;
+const terminalRef = ref(null)
+let terminal = null
+let fitAddon = null
+let ws = null
 
 // xterm.js 默认配置（符合 GNC 设计系统）
 const defaultOptions = {
@@ -54,7 +54,7 @@ const defaultOptions = {
     brightBlue: '#60a5fa',
     brightMagenta: '#c084fc',
     brightCyan: '#22d3ee',
-    brightWhite: '#ffffff',
+    brightWhite: '#ffffff'
   },
   fontFamily: '"JetBrains Mono", "SF Mono", "Monaco", "Inconsolata", monospace',
   fontSize: 14,
@@ -62,47 +62,46 @@ const defaultOptions = {
   cursorBlink: true,
   cursorStyle: 'block',
   scrollback: 1000,
-  allowTransparency: true,
-};
+  allowTransparency: true
+}
 
 /**
  * 初始化终端
  */
 function initTerminal() {
-  if (!terminalRef.value) return;
+  if (!terminalRef.value) return
 
   // 创建 Terminal 实例
   terminal = new Terminal({
     ...defaultOptions,
-    ...props.options,
-  });
+    ...props.options
+  })
 
   // 添加插件
-  fitAddon = new FitAddon();
-  terminal.loadAddon(fitAddon);
-  terminal.loadAddon(new WebLinksAddon());
+  fitAddon = new FitAddon()
+  terminal.loadAddon(fitAddon)
+  terminal.loadAddon(new WebLinksAddon())
 
   // 挂载到 DOM
-  terminal.open(terminalRef.value);
+  terminal.open(terminalRef.value)
 
   // 适应容器大小
   nextTick(() => {
-    fitAddon.fit();
-  });
+    fitAddon.fit()
+  })
 
   // 监听用户输入
   terminal.onData((data) => {
-    console.log('[TerminalSession] 用户输入:', JSON.stringify(data), 'charCode:', data.charCodeAt(0));
-    emit('data', data);
-  });
+    console.log('[TerminalSession] 用户输入:', JSON.stringify(data), 'charCode:', data.charCodeAt(0))
+    emit('data', data)
+  })
 
   // 监听终端大小变化
   terminal.onResize(({ cols, rows }) => {
-    // 通过 emit 通知父组件
-    emit('resize', { cols, rows });
-  });
+    emit('resize', { cols, rows })
+  })
 
-  emit('ready', terminal);
+  emit('ready', terminal)
 }
 
 /**
@@ -110,7 +109,7 @@ function initTerminal() {
  */
 function write(data) {
   if (terminal) {
-    terminal.write(data);
+    terminal.write(data)
   }
 }
 
@@ -119,7 +118,7 @@ function write(data) {
  */
 function focus() {
   if (terminal) {
-    terminal.focus();
+    terminal.focus()
   }
 }
 
@@ -128,48 +127,48 @@ function focus() {
  */
 function fit() {
   if (fitAddon) {
-    fitAddon.fit();
+    fitAddon.fit()
   }
 }
 
 // 监听 sessionId 变化
 watch(() => props.sessionId, () => {
   if (terminal) {
-    terminal.clear();
+    terminal.clear()
   }
-});
+})
 
 // 监听 active 状态变化
 watch(() => props.active, (isActive) => {
   if (isActive) {
     nextTick(() => {
-      fit();
-      focus();
-    });
+      fit()
+      focus()
+    })
   }
-});
+})
 
 onMounted(() => {
-  initTerminal();
+  initTerminal()
 
   // 监听窗口大小变化
-  window.addEventListener('resize', fit);
-});
+  window.addEventListener('resize', fit)
+})
 
 onUnmounted(() => {
   if (terminal) {
-    terminal.dispose();
+    terminal.dispose()
   }
-  window.removeEventListener('resize', fit);
-});
+  window.removeEventListener('resize', fit)
+})
 
 // 暴露方法给父组件
 defineExpose({
   write,
   focus,
   fit,
-  terminal: () => terminal,
-});
+  terminal: () => terminal
+})
 </script>
 
 <style scoped>

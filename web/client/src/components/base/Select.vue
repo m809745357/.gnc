@@ -1,65 +1,58 @@
 <template>
-  <div class="gnc-select-wrapper" :class="wrapperClasses">
-    <select
-      ref="selectRef"
-      v-model="selectedValue"
-      :disabled="disabled"
-      :class="selectClasses"
-      @change="handleChange"
-    >
-      <option v-if="placeholder" value="" disabled selected>
-        {{ placeholder }}
-      </option>
-      <option
-        v-for="option in normalizedOptions"
-        :key="option.value"
-        :value="option.value"
-        :disabled="option.disabled"
+  <div class="select-wrapper">
+    <label v-if="label" class="select-label">{{ label }}</label>
+    <div class="relative">
+      <select
+        ref="selectRef"
+        v-model="selectedValue"
+        :disabled="disabled"
+        class="custom-select"
+        @change="handleChange"
       >
-        {{ option.label }}
-      </option>
-    </select>
-    <span class="gnc-select-arrow">▼</span>
+        <option v-if="placeholder" value="" disabled selected>
+          {{ placeholder }}
+        </option>
+        <option
+          v-for="option in normalizedOptions"
+          :key="option.value"
+          :value="option.value"
+          :disabled="option.disabled"
+        >
+          {{ option.label }}
+        </option>
+      </select>
+      <div class="select-arrow">▼</div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { computed } from 'vue'
 
 const props = defineProps({
   modelValue: {
-    type: [String, Number, Array],
+    type: [String, Number],
     default: ''
   },
   options: {
     type: Array,
-    default: () => [],
-    validator: (value) => {
-      // Options can be strings or objects with { value, label, disabled }
-      return value.every(opt =>
-        typeof opt === 'string' ||
-        (typeof opt === 'object' && 'value' in opt)
-      )
-    }
+    default: () => []
   },
   placeholder: {
+    type: String,
+    default: ''
+  },
+  label: {
     type: String,
     default: ''
   },
   disabled: {
     type: Boolean,
     default: false
-  },
-  size: {
-    type: String,
-    default: 'md',
-    validator: (value) => ['sm', 'md', 'lg'].includes(value)
   }
 })
 
 const emit = defineEmits(['update:modelValue', 'change'])
-
-const selectRef = ref(null)
 
 const selectedValue = computed({
   get: () => props.modelValue,
@@ -67,31 +60,19 @@ const selectedValue = computed({
 })
 
 const normalizedOptions = computed(() => {
-  return props.options.map(opt => {
-    if (typeof opt === 'string') {
-      return { value: opt, label: opt, disabled: false }
+  return props.options.map(option => {
+    if (typeof option === 'string' || typeof option === 'number') {
+      return { value: option, label: option }
     }
-    return {
-      value: opt.value,
-      label: opt.label ?? opt.value,
-      disabled: opt.disabled ?? false
-    }
+    return option
   })
 })
-
-const wrapperClasses = computed(() => ({
-  'gnc-select-wrapper--disabled': props.disabled,
-  [`gnc-select-wrapper--${props.size}`]: props.size
-}))
-
-const selectClasses = computed(() => ({
-  'gnc-select--has-value': selectedValue.value
-}))
 
 const handleChange = (event) => {
   emit('change', event.target.value)
 }
 
+// Expose focus method
 const focus = () => {
   selectRef.value?.focus()
 }
@@ -102,63 +83,59 @@ defineExpose({
 </script>
 
 <style scoped>
-.gnc-select-wrapper {
+/* Select - 完全匹配 NotificationSettings 样式 */
+.select-wrapper {
   position: relative;
-  display: inline-block;
   width: 100%;
 }
 
-.gnc-select-wrapper--sm select {
-  padding: var(--gnc-spacing-2) var(--gnc-spacing-8) var(--gnc-spacing-2) var(--gnc-spacing-3);
-  font-size: var(--gnc-text-sm);
+.select-label {
+  display: block;
+  color: #e0e0e0;
+  font-size: 14px;
+  font-family: 'JetBrains Mono', monospace;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
-.gnc-select-wrapper--md select {
-  padding: var(--gnc-spacing-3) var(--gnc-spacing-10) var(--gnc-spacing-3) var(--gnc-spacing-4);
-  font-size: var(--gnc-text-base);
-}
-
-.gnc-select-wrapper--lg select {
-  padding: var(--gnc-spacing-4) var(--gnc-spacing-12) var(--gnc-spacing-4) var(--gnc-spacing-5);
-  font-size: var(--gnc-text-lg);
-}
-
-.gnc-select-wrapper select {
+.custom-select {
   width: 100%;
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  font-family: var(--gnc-font-mono);
-  color: var(--gnc-text-primary);
-  background-color: var(--gnc-bg-primary);
-  border: 1px solid var(--gnc-border-default);
-  border-radius: var(--gnc-radius-base);
+  padding: 10px 36px 10px 12px;
+  background: #0a0e27;
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  border-radius: 6px;
+  color: #fff;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 14px;
   cursor: pointer;
-  transition: all var(--gnc-duration-base) var(--gnc-ease-default);
+  appearance: none;
+  transition: all 0.2s;
 }
 
-.gnc-select-wrapper select:focus {
+.custom-select:focus {
   outline: none;
-  border-color: var(--gnc-primary);
-  box-shadow: 0 0 0 3px var(--gnc-primary-dim);
+  border-color: #00f0ff;
+  box-shadow: 0 0 0 3px rgba(0, 240, 255, 0.1);
 }
 
-.gnc-select-wrapper select:disabled {
+.custom-select:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.gnc-select-arrow {
+.custom-select option {
+  background: #0d1525;
+  color: #fff;
+}
+
+.select-arrow {
   position: absolute;
-  right: var(--gnc-spacing-4);
+  right: 12px;
   top: 50%;
   transform: translateY(-50%);
   pointer-events: none;
-  font-size: 0.7em;
-  color: var(--gnc-text-secondary);
-}
-
-.gnc-select-wrapper--disabled .gnc-select-arrow {
-  opacity: 0.5;
+  color: #00f0ff;
+  font-size: 12px;
 }
 </style>

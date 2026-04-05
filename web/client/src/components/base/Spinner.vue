@@ -1,5 +1,5 @@
 <template>
-  <div class="gnc-spinner" :class="spinnerClasses">
+  <div class="spinner-wrapper" :class="spinnerClasses">
     <!-- Circle 变体 -->
     <div v-if="variant === 'circle'" class="spinner-circle">
       <div class="spinner-circle-inner"></div>
@@ -41,53 +41,42 @@ const props = defineProps({
   }
 })
 
-const spinnerClasses = computed(() => ({
-  [`gnc-spinner--${props.variant}`]: props.variant,
-  [`gnc-spinner--${props.size}`]: props.size
-}))
+const spinnerClasses = computed(() => {
+  const classes = ['inline-flex']
+
+  const sizeMap = {
+    sm: 'scale-75',
+    md: 'scale-100',
+    lg: 'scale-125'
+  }
+  classes.push(sizeMap[props.size])
+
+  return classes
+})
 </script>
 
 <style scoped>
-.gnc-spinner {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* 尺寸定义 */
-.gnc-spinner--sm {
-  --spinner-size: 1rem;
-}
-
-.gnc-spinner--md {
-  --spinner-size: 1.5rem;
-}
-
-.gnc-spinner--lg {
-  --spinner-size: 2rem;
-}
-
-/* Circle 变体 - 科技环形旋转 */
+/* Circle 变体 */
 .spinner-circle {
   position: relative;
-  width: var(--spinner-size);
-  height: var(--spinner-size);
+  width: 1.5rem;
+  height: 1.5rem;
 }
 
 .spinner-circle-inner {
   width: 100%;
   height: 100%;
   border: 2px solid transparent;
-  border-top-color: var(--gnc-primary);
-  border-radius: var(--gnc-radius-full);
+  border-top-color: #00f0ff;
+  border-radius: 50%;
   animation: circle-spin 0.8s linear infinite;
 }
 
 .spinner-circle-glow {
   position: absolute;
   inset: -2px;
-  border-radius: var(--gnc-radius-full);
-  background: conic-gradient(from 0deg, transparent, var(--gnc-primary), transparent);
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent, #00f0ff, transparent);
   opacity: 0.2;
   animation: circle-spin 0.8s linear infinite;
   filter: blur(4px);
@@ -98,19 +87,19 @@ const spinnerClasses = computed(() => ({
   100% { transform: rotate(360deg); }
 }
 
-/* Dots 变体 - 科技点阵 */
+/* Dots 变体 */
 .spinner-dots {
   display: flex;
-  gap: var(--gnc-spacing-2);
+  gap: 0.5rem;
 }
 
 .spinner-dots .dot {
-  width: calc(var(--spinner-size) * 0.3);
-  height: calc(var(--spinner-size) * 0.3);
-  border-radius: var(--gnc-radius-full);
-  background: radial-gradient(circle, var(--gnc-primary) 0%, rgba(0, 240, 255, 0.3) 100%);
-  box-shadow: 0 0 8px var(--gnc-primary),
-              0 0 12px var(--gnc-primary-dim);
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, #00f0ff 0%, rgba(0, 240, 255, 0.3) 100%);
+  box-shadow: 0 0 8px #00f0ff,
+              0 0 12px rgba(0, 240, 255, 0.3);
   animation: dots-bounce 1.4s ease-in-out infinite both;
 }
 
@@ -125,15 +114,15 @@ const spinnerClasses = computed(() => ({
   }
 }
 
-/* Bar 变体 - 数据流动条 */
+/* Bar 变体 */
 .spinner-bar {
   position: relative;
-  width: calc(var(--spinner-size) * 2);
-  height: calc(var(--spinner-size) * 0.3);
+  width: 3rem;
+  height: 0.3rem;
   overflow: hidden;
-  background: var(--gnc-bg-secondary);
-  border: 1px solid var(--gnc-border-default);
-  border-radius: var(--gnc-radius-full);
+  background: #0d1525;
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  border-radius: 50%;
 }
 
 .spinner-bar-track {
@@ -152,7 +141,7 @@ const spinnerClasses = computed(() => ({
 .spinner-bar-fill {
   width: 40%;
   height: 100%;
-  background: linear-gradient(90deg, transparent, var(--gnc-primary), transparent);
+  background: linear-gradient(90deg, transparent, #00f0ff, transparent);
   background-size: 200% 100%;
   animation: bar-flow 1.5s ease-in-out infinite;
   position: relative;
@@ -184,11 +173,11 @@ const spinnerClasses = computed(() => ({
   }
 }
 
-/* Pulse 变体 - 能量脉冲 */
+/* Pulse 变体 */
 .spinner-pulse {
   position: relative;
-  width: var(--spinner-size);
-  height: var(--spinner-size);
+  width: 1.5rem;
+  height: 1.5rem;
 }
 
 .spinner-pulse-core {
@@ -198,8 +187,8 @@ const spinnerClasses = computed(() => ({
   transform: translate(-50%, -50%);
   width: 40%;
   height: 40%;
-  background: radial-gradient(circle, var(--gnc-primary) 0%, transparent 70%);
-  border-radius: var(--gnc-radius-full);
+  background: radial-gradient(circle, #00f0ff 0%, transparent 70%);
+  border-radius: 50%;
   animation: pulse-core 1.5s ease-in-out infinite;
 }
 
@@ -210,8 +199,8 @@ const spinnerClasses = computed(() => ({
   transform: translate(-50%, -50%);
   width: 100%;
   height: 100%;
-  border: 1px solid var(--gnc-primary-border);
-  border-radius: var(--gnc-radius-full);
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  border-radius: 50%;
   animation: pulse-ring 1.5s ease-in-out infinite;
 }
 
@@ -224,8 +213,8 @@ const spinnerClasses = computed(() => ({
   transform: translate(-50%, -50%);
   width: 100%;
   height: 100%;
-  border: 1px solid var(--gnc-primary-border);
-  border-radius: var(--gnc-radius-full);
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  border-radius: 50%;
 }
 
 .spinner-pulse-ring::before {

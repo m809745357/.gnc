@@ -1,10 +1,10 @@
 <template>
-  <div class="gnc-radio-group">
+  <div class="radio-group space-y-2">
     <label
       v-for="option in normalizedOptions"
       :key="option.value"
-      class="gnc-radio-wrapper"
-      :class="{ 'gnc-radio-wrapper--disabled': disabled || option.disabled }"
+      class="radio-label inline-flex items-center gap-3 cursor-pointer"
+      :class="{ 'opacity-50 cursor-not-allowed': disabled || option.disabled }"
     >
       <input
         ref="inputRef"
@@ -13,20 +13,16 @@
         :name="name"
         :value="option.value"
         :disabled="disabled || option.disabled"
-        class="gnc-radio-input"
+        class="custom-radio"
         @change="handleChange"
       />
-      <!-- 扫描线背景 -->
-      <div class="gnc-radio-scan"></div>
-      <!-- 发光效果 -->
-      <div class="gnc-radio-glow"></div>
-      <span class="gnc-radio-label">{{ option.label }}</span>
+      <span class="label-text">{{ option.label }}</span>
     </label>
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { computed } from 'vue'
 
 const props = defineProps({
   modelValue: {
@@ -35,13 +31,7 @@ const props = defineProps({
   },
   options: {
     type: Array,
-    default: () => [],
-    validator: (value) => {
-      return value.every(opt =>
-        typeof opt === 'string' ||
-        (typeof opt === 'object' && 'value' in opt)
-      )
-    }
+    default: () => []
   },
   name: {
     type: String,
@@ -61,167 +51,74 @@ const selectedValue = computed({
 })
 
 const normalizedOptions = computed(() => {
-  return props.options.map(opt => {
-    if (typeof opt === 'string') {
-      return { value: opt, label: opt, disabled: false }
+  return props.options.map(option => {
+    if (typeof option === 'string' || typeof option === 'number') {
+      return { value: option, label: option }
     }
-    return {
-      value: opt.value,
-      label: opt.label ?? opt.value,
-      disabled: opt.disabled ?? false
-    }
+    return option
   })
 })
 
 const handleChange = (event) => {
   emit('change', event.target.value)
 }
+
+// Expose focus method
+const focus = () => {
+  inputRef.value?.focus()
+}
+
+defineExpose({
+  focus
+})
 </script>
 
 <style scoped>
-.gnc-radio-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gnc-spacing-3);
-}
-
-.gnc-radio-wrapper {
+/* Radio - 参考 Checkbox 样式 */
+.custom-radio {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--gnc-spacing-3);
-  cursor: pointer;
-  user-select: no-select;
-  padding: var(--gnc-spacing-2);
-  border-radius: var(--gnc-radius-base);
-  transition: all var(--gnc-duration-base) var(--gnc-ease-default);
-  overflow: hidden;
-}
-
-.gnc-radio-wrapper:hover:not(.gnc-radio-wrapper--disabled) {
-  background-color: var(--gnc-bg-secondary);
-}
-
-.gnc-radio-wrapper--disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.gnc-radio-input {
-  position: relative;
+  width: 20px;
+  height: 20px;
   appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  border: 2px solid var(--gnc-border-default);
-  border-radius: var(--gnc-radius-full);
-  background-color: var(--gnc-bg-primary);
+  border: 2px solid rgba(0, 240, 255, 0.4);
+  border-radius: 50%;
+  background: transparent;
   cursor: pointer;
-  transition: all var(--gnc-duration-base) var(--gnc-ease-default);
-  z-index: 1;
+  transition: all 0.2s;
+  flex-shrink: 0;
 }
 
-.gnc-radio-input:checked {
-  border-color: var(--gnc-primary);
-  box-shadow: 0 0 10px var(--gnc-primary-dim),
-              inset 0 0 10px var(--gnc-primary-dim);
+.custom-radio:checked {
+  background: #00f0ff;
+  border-color: #00f0ff;
+  box-shadow: 0 0 0 4px rgba(0, 240, 255, 0.1);
 }
 
-.gnc-radio-input:checked::after {
+.custom-radio:checked::after {
   content: '';
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: var(--gnc-radius-full);
-  background: radial-gradient(circle, var(--gnc-primary) 0%, var(--gnc-primary-dim) 100%);
-  box-shadow: 0 0 8px var(--gnc-primary);
-  animation: radio-pulse 2s ease-in-out infinite;
+  width: 8px;
+  height: 8px;
+  background: #0a0e27;
+  border-radius: 50%;
 }
 
-.gnc-radio-input:focus {
-  outline: none;
-  border-color: var(--gnc-primary);
-  box-shadow: 0 0 0 3px var(--gnc-primary-dim),
-              0 0 15px var(--gnc-primary-dim);
-}
-
-.gnc-radio-input:disabled {
+.custom-radio:disabled {
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
-/* 扫描线效果 */
-.gnc-radio-scan {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
+.label-text {
+  color: #e0e0e0;
+  font-size: 14px;
+  font-family: 'JetBrains Mono', monospace;
+  user-select: none;
+}
+
+.radio-label:has(.custom-radio:disabled) {
   pointer-events: none;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 2px,
-    rgba(0, 240, 255, 0.03) 2px,
-    rgba(0, 240, 255, 0.03) 4px
-  );
-  background-size: 100% 8px;
-  animation: scan-move 8s linear infinite;
-  transition: opacity var(--gnc-duration-base) var(--gnc-ease-default);
-}
-
-.gnc-radio-wrapper:hover .gnc-radio-scan {
-  opacity: 1;
-}
-
-/* 发光效果 */
-.gnc-radio-glow {
-  position: absolute;
-  inset: -2px;
-  border-radius: var(--gnc-radius-full);
-  opacity: 0;
-  pointer-events: none;
-  background: radial-gradient(circle, var(--gnc-primary-dim) 0%, transparent 70%);
-  transition: opacity var(--gnc-duration-base) var(--gnc-ease-default);
-}
-
-.gnc-radio-wrapper:hover .gnc-radio-glow {
-  opacity: 0.5;
-}
-
-.gnc-radio-label {
-  font-family: var(--gnc-font-mono);
-  font-size: var(--gnc-text-base);
-  color: var(--gnc-text-primary);
-  letter-spacing: var(--gnc-tracking-wide);
-  text-transform: uppercase;
-  position: relative;
-  z-index: 1;
-}
-
-.gnc-radio-wrapper:hover .gnc-radio-label {
-  color: var(--gnc-primary);
-  text-shadow: 0 0 8px var(--gnc-primary-dim);
-}
-
-@keyframes radio-pulse {
-  0%, 100% {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-  }
-  50% {
-    opacity: 0.8;
-    transform: translate(-50%, -50%) scale(1.1);
-  }
-}
-
-@keyframes scan-move {
-  0% {
-    transform: translateY(-100%);
-  }
-  100% {
-    transform: translateY(100%);
-  }
 }
 </style>

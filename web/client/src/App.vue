@@ -78,6 +78,13 @@
                 <div class="nav-link-indicator"></div>
               </RouterLink>
               <RouterLink
+                to="/design"
+                class="nav-link"
+              >
+                <span class="relative z-10">DESIGN</span>
+                <div class="nav-link-indicator"></div>
+              </RouterLink>
+              <RouterLink
                 to="/notifications"
                 class="nav-link"
               >
@@ -111,9 +118,15 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
-import NotificationToast from './components/NotificationToast.vue';
+import NotificationToast from './components/base/NotificationToast.vue';
+import { useTheme } from './composables/useTheme';
+
+// Initialize theme immediately
+const { setTheme } = useTheme();
+const savedTheme = localStorage.getItem('gnc-theme') || 'default';
+setTheme(savedTheme);
 
 // 检测是否为监控大屏路由
 const route = useRoute();

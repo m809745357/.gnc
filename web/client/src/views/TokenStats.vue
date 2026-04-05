@@ -231,7 +231,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import axios from 'axios'
-import { useWebSocket } from '../composables/useWebSocket'
+import { useWebSocket } from '@/composables/useWebSocket'
 
 const API_BASE = '/api'
 

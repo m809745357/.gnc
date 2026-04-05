@@ -31,7 +31,7 @@
 
 <script setup>
 import { ref } from 'vue';
-import { useWebSocket } from '../composables/useWebSocket';
+import { useWebSocket } from '@/composables/useWebSocket';
 
 const notifications = ref([]);
 const maxNotifications = 5;

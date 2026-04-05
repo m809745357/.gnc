@@ -277,9 +277,9 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import dialogueStatsApi from '../api/dialogueStats';
-import TrendChart from '../components/TrendChart.vue';
-import WordCloud from '../components/WordCloud.vue';
-import FreqRanking from '../components/FreqRanking.vue';
+import TrendChart from '../components/business/TrendChart.vue';
+import WordCloud from '../components/business/WordCloud.vue';
+import FreqRanking from '../components/business/FreqRanking.vue';
 
 // 数据状态
 const loading = ref(false);

@@ -1,19 +1,19 @@
 <template>
-  <label class="gnc-checkbox-wrapper" :class="wrapperClasses">
+  <label class="checkbox-label inline-flex items-center gap-3 cursor-pointer">
     <input
       ref="inputRef"
       v-model="checked"
       type="checkbox"
       :disabled="disabled"
-      :class="inputClasses"
+      class="custom-checkbox"
       @change="handleChange"
     />
-    <span v-if="label" class="gnc-checkbox-label">{{ label }}</span>
+    <span v-if="label" class="label-text">{{ label }}</span>
   </label>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { computed } from 'vue'
 
 const props = defineProps({
   modelValue: {
@@ -28,11 +28,6 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
-  variant: {
-    type: String,
-    default: 'default',
-    validator: (value) => ['default', 'switch'].includes(value)
-  },
   value: {
     type: [String, Number, Boolean],
     default: null
@@ -41,26 +36,16 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue', 'change'])
 
-const inputRef = ref(null)
-
 const checked = computed({
   get: () => props.modelValue,
   set: (value) => emit('update:modelValue', value)
 })
 
-const wrapperClasses = computed(() => ({
-  'gnc-checkbox-wrapper--disabled': props.disabled,
-  [`gnc-checkbox-wrapper--${props.variant}`]: props.variant
-}))
-
-const inputClasses = computed(() => ({
-  'gnc-checkbox--checked': checked.value
-}))
-
 const handleChange = (event) => {
   emit('change', event.target.checked)
 }
 
+// Expose focus method
 const focus = () => {
   inputRef.value?.focus()
 }
@@ -71,103 +56,50 @@ defineExpose({
 </script>
 
 <style scoped>
-.gnc-checkbox-wrapper {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--gnc-spacing-2);
-  cursor: pointer;
-  user-select: none;
-}
-
-.gnc-checkbox-wrapper--disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Default checkbox style */
-.gnc-checkbox-wrapper--default input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  width: 1.125rem;
-  height: 1.125rem;
-  border: 2px solid var(--gnc-border-default);
-  border-radius: var(--gnc-radius-sm);
-  background-color: var(--gnc-bg-primary);
-  cursor: pointer;
-  transition: all var(--gnc-duration-base) var(--gnc-ease-default);
+/* Checkbox - 完全匹配 NotificationSettings 样式 */
+.custom-checkbox {
   position: relative;
+  width: 20px;
+  height: 20px;
+  appearance: none;
+  border: 2px solid rgba(0, 240, 255, 0.4);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
 }
 
-.gnc-checkbox-wrapper--default input[type="checkbox"]:checked {
-  background-color: var(--gnc-primary);
-  border-color: var(--gnc-primary);
+.custom-checkbox:checked {
+  background: #00f0ff;
+  border-color: #00f0ff;
 }
 
-.gnc-checkbox-wrapper--default input[type="checkbox"]:checked::after {
+.custom-checkbox:checked::after {
   content: '✓';
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  color: var(--gnc-bg-primary);
-  font-size: 0.875rem;
+  color: #0a0e27;
+  font-size: 12px;
   font-weight: bold;
 }
 
-.gnc-checkbox-wrapper--default input[type="checkbox"]:focus {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--gnc-primary-dim);
-}
-
-.gnc-checkbox-wrapper--default input[type="checkbox"]:disabled {
+.custom-checkbox:disabled {
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
-/* Switch variant */
-.gnc-checkbox-wrapper--switch input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  width: 2.75rem;
-  height: 1.5rem;
-  border: 2px solid var(--gnc-border-default);
-  border-radius: var(--gnc-radius-full);
-  background-color: var(--gnc-bg-secondary);
-  cursor: pointer;
-  transition: all var(--gnc-duration-base) var(--gnc-ease-default);
-  position: relative;
+.label-text {
+  color: #e0e0e0;
+  font-size: 14px;
+  font-family: 'JetBrains Mono', monospace;
+  user-select: none;
 }
 
-.gnc-checkbox-wrapper--switch input[type="checkbox"]::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: var(--gnc-radius-full);
-  background-color: var(--gnc-text-muted);
-  transition: all var(--gnc-duration-base) var(--gnc-ease-default);
-}
-
-.gnc-checkbox-wrapper--switch input[type="checkbox"]:checked {
-  background-color: var(--gnc-primary);
-  border-color: var(--gnc-primary);
-}
-
-.gnc-checkbox-wrapper--switch input[type="checkbox"]:checked::after {
-  transform: translateX(1.25rem);
-  background-color: var(--gnc-bg-primary);
-}
-
-.gnc-checkbox-wrapper--switch input[type="checkbox"]:focus {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--gnc-primary-dim);
-}
-
-.gnc-checkbox-label {
-  font-size: var(--gnc-text-base);
-  color: var(--gnc-text-primary);
+.checkbox-label:has(.custom-checkbox:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>

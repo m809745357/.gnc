@@ -2,7 +2,9 @@
    Default Theme - Sci-Fi Dark
    ============================================ */
 
-:root {
+/* Apply by default (:root) and when explicitly set ([data-theme="default"]) */
+:root,
+html[data-theme="default"] {
   /* ===== Primary Colors ===== */
   --gnc-primary: #00f0ff;
   --gnc-primary-dim: rgba(0, 240, 255, 0.1);

@@ -31,9 +31,13 @@
 
   /* 状态色 - Status */
   --gnc-success: #00f0ff;
+  --gnc-success-dim: rgba(0, 240, 255, 0.1);
   --gnc-warning: #ff6b00;
+  --gnc-warning-dim: rgba(255, 107, 0, 0.1);
   --gnc-error: #ef4444;
+  --gnc-error-dim: rgba(239, 68, 68, 0.1);
   --gnc-info: #a855f7;
+  --gnc-info-dim: rgba(168, 85, 247, 0.1);
 
   /* 边框色 - Border */
   --gnc-border-default: rgba(0, 240, 255, 0.2);
