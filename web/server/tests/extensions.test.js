@@ -395,3 +395,194 @@ describe('ExtensionService.createFromTemplate', () => {
     expect(result.error).toBe('Missing required field: name');
   });
 });
+
+describe('ExtensionService.installToWorkspace', () => {
+  const path = require('path');
+  const fs = require('fs-extra');
+
+  const testWorkspace = path.join(__dirname, 'test-workspace');
+
+  afterEach(async () => {
+    // Cleanup test workspace
+    if (await fs.pathExists(testWorkspace)) {
+      await fs.remove(testWorkspace);
+    }
+  });
+
+  test('should install command extension to workspace', async () => {
+    // Create test workspace
+    await fs.ensureDir(path.join(testWorkspace, '.claude', 'commands'));
+
+    // Create an extension
+    const created = await ExtensionService.createExtension({
+      name: 'test-install',
+      type: 'command',
+      content: '# Test Install'
+    });
+
+    // Install to workspace
+    const result = await ExtensionService.installToWorkspace(created.data.id, testWorkspace);
+
+    expect(result.success).toBe(true);
+    expect(result.installedPath).toContain('test-install.md');
+
+    // Verify file exists
+    const exists = await fs.pathExists(result.installedPath);
+    expect(exists).toBe(true);
+  });
+
+  test('should fail when workspace does not exist', async () => {
+    const created = await ExtensionService.createExtension({
+      name: 'test-no-workspace',
+      type: 'command',
+      content: '# Test'
+    });
+
+    const result = await ExtensionService.installToWorkspace(
+      created.data.id,
+      path.join(__dirname, 'nonexistent-workspace')
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.code).toBe('WORKSPACE_NOT_FOUND');
+  });
+
+  test('should fail when extension does not exist', async () => {
+    await fs.ensureDir(path.join(testWorkspace, '.claude', 'commands'));
+
+    const result = await ExtensionService.installToWorkspace(99999, testWorkspace);
+
+    expect(result.success).toBe(false);
+    expect(result.code).toBe('EXTENSION_NOT_FOUND');
+  });
+
+  test('should fail when file already exists and force is false', async () => {
+    await fs.ensureDir(path.join(testWorkspace, '.claude', 'commands'));
+
+    const created = await ExtensionService.createExtension({
+      name: 'test-exists',
+      type: 'command',
+      content: '# Test'
+    });
+
+    // Install first time
+    await ExtensionService.installToWorkspace(created.data.id, testWorkspace);
+
+    // Try to install again without force
+    const result = await ExtensionService.installToWorkspace(created.data.id, testWorkspace);
+
+    expect(result.success).toBe(false);
+    expect(result.code).toBe('FILE_EXISTS');
+  });
+
+  test('should overwrite existing file when force is true', async () => {
+    await fs.ensureDir(path.join(testWorkspace, '.claude', 'commands'));
+
+    const created = await ExtensionService.createExtension({
+      name: 'test-force',
+      type: 'command',
+      content: '# Original Content'
+    });
+
+    // Install first time
+    await ExtensionService.installToWorkspace(created.data.id, testWorkspace);
+
+    // Update extension content
+    await ExtensionService.updateExtension(created.data.id, {
+      content: '# Updated Content'
+    });
+
+    // Install again with force
+    const result = await ExtensionService.installToWorkspace(
+      created.data.id,
+      testWorkspace,
+      { force: true }
+    );
+
+    expect(result.success).toBe(true);
+
+    // Verify content was updated
+    const content = await fs.readFile(result.installedPath, 'utf-8');
+    expect(content).toContain('Updated Content');
+  });
+
+  test('should install MCP extension and merge with existing mcp.json', async () => {
+    await fs.ensureDir(path.join(testWorkspace, '.claude'));
+
+    // Create existing mcp.json
+    const existingMcp = {
+      mcpServers: {
+        'existing-server': {
+          command: 'node',
+          args: ['server.js']
+        }
+      }
+    };
+    await fs.writeJson(path.join(testWorkspace, '.claude', 'mcp.json'), existingMcp);
+
+    // Create MCP extension
+    const mcpConfig = {
+      command: 'python',
+      args: ['-m', 'new_server']
+    };
+
+    const created = await ExtensionService.createExtension({
+      name: 'new-server',
+      type: 'mcp',
+      content: JSON.stringify(mcpConfig)
+    });
+
+    // Install to workspace
+    const result = await ExtensionService.installToWorkspace(created.data.id, testWorkspace);
+
+    expect(result.success).toBe(true);
+
+    // Verify both servers exist in mcp.json
+    const mergedMcp = await fs.readJson(result.installedPath);
+    expect(mergedMcp.mcpServers['existing-server']).toBeDefined();
+    expect(mergedMcp.mcpServers['new-server']).toBeDefined();
+    expect(mergedMcp.mcpServers['new-server']).toEqual(mcpConfig);
+  });
+
+  test('should fail when MCP extension content is invalid JSON', async () => {
+    await fs.ensureDir(path.join(testWorkspace, '.claude'));
+
+    const created = await ExtensionService.createExtension({
+      name: 'test-invalid-mcp',
+      type: 'mcp',
+      content: 'not valid json {{{'
+    });
+
+    const result = await ExtensionService.installToWorkspace(created.data.id, testWorkspace);
+
+    expect(result.success).toBe(false);
+    expect(result.code).toBe('INVALID_EXTENSION_CONTENT');
+  });
+
+  test('should fail when MCP server name already exists', async () => {
+    await fs.ensureDir(path.join(testWorkspace, '.claude'));
+
+    // Create existing mcp.json with a server
+    const existingMcp = {
+      mcpServers: {
+        'test-server': {
+          command: 'node',
+          args: ['server.js']
+        }
+      }
+    };
+    await fs.writeJson(path.join(testWorkspace, '.claude', 'mcp.json'), existingMcp);
+
+    // Try to create extension with same name
+    const created = await ExtensionService.createExtension({
+      name: 'test-server',
+      type: 'mcp',
+      content: JSON.stringify({ command: 'python', args: ['-m', 'server'] })
+    });
+
+    const result = await ExtensionService.installToWorkspace(created.data.id, testWorkspace);
+
+    expect(result.success).toBe(false);
+    expect(result.code).toBe('MCP_SERVER_EXISTS');
+  });
+});

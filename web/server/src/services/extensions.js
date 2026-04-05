@@ -1,4 +1,5 @@
 const path = require('path');
+const fs = require('fs-extra');
 const db = require('../db/mysql');
 
 function log(level, message, data = {}) {
@@ -334,6 +335,127 @@ function getExtensionTargetPath(workspacePath, extension) {
   }
 }
 
+/**
+ * 安装扩展到工作区
+ * @param {number} extensionId - 扩展 ID
+ * @param {string} workspacePath - 工作区路径
+ * @param {object} options - 选项
+ * @param {boolean} options.force - 强制覆盖
+ * @returns {Promise<object>} 安装结果
+ */
+async function installToWorkspace(extensionId, workspacePath, options = {}) {
+  const { force = false } = options;
+
+  // 验证工作区路径
+  const workspaceExists = await fs.pathExists(workspacePath);
+  if (!workspaceExists) {
+    return {
+      success: false,
+      error: 'Workspace not found',
+      code: 'WORKSPACE_NOT_FOUND',
+      details: workspacePath
+    };
+  }
+
+  // 获取扩展
+  const extension = await getExtension(extensionId);
+  if (!extension) {
+    return {
+      success: false,
+      error: 'Extension not found',
+      code: 'EXTENSION_NOT_FOUND'
+    };
+  }
+
+  // 获取目标路径
+  const target = getExtensionTargetPath(workspacePath, extension);
+
+  // MCP 特殊处理
+  if (extension.type === 'mcp') {
+    return await installMcpExtension(extension, target, force);
+  }
+
+  // 检查文件是否已存在
+  if (await fs.pathExists(target.file) && !force) {
+    return {
+      success: false,
+      error: 'File already exists',
+      code: 'FILE_EXISTS',
+      details: target.file
+    };
+  }
+
+  // 创建目录
+  await fs.ensureDir(target.dir);
+
+  // 写入文件
+  await fs.writeFile(target.file, extension.content, 'utf-8');
+
+  log('info', `Installed extension ${extension.name} to ${target.file}`);
+
+  return {
+    success: true,
+    installedPath: target.file
+  };
+}
+
+/**
+ * 安装 MCP 扩展（合并 JSON）
+ */
+async function installMcpExtension(extension, target, force) {
+  let mcpConfig = { mcpServers: {} };
+
+  // 读取现有配置
+  if (await fs.pathExists(target.file)) {
+    try {
+      const content = await fs.readFile(target.file, 'utf-8');
+      mcpConfig = JSON.parse(content);
+    } catch (error) {
+      return {
+        success: false,
+        error: 'Invalid mcp.json format',
+        code: 'INVALID_MCP_CONFIG'
+      };
+    }
+  }
+
+  // 解析扩展内容
+  let serverConfig;
+  try {
+    serverConfig = JSON.parse(extension.content);
+  } catch (error) {
+    return {
+      success: false,
+      error: 'Invalid extension content format',
+      code: 'INVALID_EXTENSION_CONTENT'
+    };
+  }
+
+  // 检查服务器名称冲突
+  if (mcpConfig.mcpServers[extension.name] && !force) {
+    return {
+      success: false,
+      error: 'MCP server already exists',
+      code: 'MCP_SERVER_EXISTS',
+      details: extension.name
+    };
+  }
+
+  // 合并配置
+  mcpConfig.mcpServers[extension.name] = serverConfig;
+
+  // 写入文件
+  await fs.ensureDir(target.dir);
+  await fs.writeFile(target.file, JSON.stringify(mcpConfig, null, 2), 'utf-8');
+
+  log('info', `Installed MCP extension ${extension.name} to ${target.file}`);
+
+  return {
+    success: true,
+    installedPath: target.file
+  };
+}
+
 module.exports = {
   normalizeExtension,
   getExtensions,
@@ -343,5 +465,6 @@ module.exports = {
   deleteExtension,
   getTemplates,
   createFromTemplate,
-  getExtensionTargetPath
+  getExtensionTargetPath,
+  installToWorkspace
 };
