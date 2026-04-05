@@ -199,11 +199,57 @@ async function deleteExtension(id) {
   };
 }
 
+/**
+ * 规范化模板对象
+ */
+function normalizeTemplate(tmpl) {
+  if (!tmpl) return null;
+  return {
+    id: tmpl.id,
+    name: tmpl.name,
+    type: tmpl.type,
+    description: tmpl.description,
+    content: tmpl.content,
+    parameters: tmpl.parameters ? JSON.parse(tmpl.parameters) : {},
+    createdAt: tmpl.created_at
+  };
+}
+
+/**
+ * 获取模板列表
+ * @param {object} options - 查询选项
+ * @param {string} options.type - 按类型筛选
+ * @returns {Promise<object>} 模板列表
+ */
+async function getTemplates(options = {}) {
+  const { type } = options;
+
+  let where = [];
+  let params = [];
+
+  if (type) {
+    where.push('type = ?');
+    params.push(type);
+  }
+
+  const whereClause = where.length > 0 ? 'WHERE ' + where.join(' AND ') : '';
+
+  const items = await db.query(
+    `SELECT * FROM extension_templates ${whereClause} ORDER BY created_at DESC`,
+    params
+  );
+
+  return {
+    items: items.map(normalizeTemplate)
+  };
+}
+
 module.exports = {
   normalizeExtension,
   getExtensions,
   getExtension,
   createExtension,
   updateExtension,
-  deleteExtension
+  deleteExtension,
+  getTemplates
 };

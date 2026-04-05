@@ -322,3 +322,19 @@ describe('ExtensionService.deleteExtension', () => {
     expect(result.error).toBe('Extension not found');
   });
 });
+
+describe('ExtensionService.getTemplates', () => {
+  beforeEach(async () => {
+    // 清理测试数据
+    try {
+      await db.execute('DELETE FROM extension_templates WHERE name LIKE \'test-%\'');
+    } catch (e) {
+      // 表可能还不存在，忽略
+    }
+  });
+
+  test('should return empty array when no templates exist', async () => {
+    const result = await ExtensionService.getTemplates();
+    expect(result.items).toEqual([]);
+  });
+});
