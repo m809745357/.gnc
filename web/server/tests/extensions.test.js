@@ -188,3 +188,103 @@ describe('ExtensionService.createExtension', () => {
     expect(result.error).toContain('already exists');
   });
 });
+
+describe('ExtensionService.updateExtension', () => {
+  beforeEach(async () => {
+    // 清理测试数据
+    try {
+      await db.execute('DELETE FROM extensions WHERE name LIKE \'test-%\'');
+    } catch (e) {
+      // 表可能还不存在，忽略
+    }
+  });
+
+  test('should update an existing extension', async () => {
+    // 首先创建一个扩展
+    const created = await ExtensionService.createExtension({
+      name: 'test-update',
+      type: 'command',
+      description: 'Original description',
+      content: '# Original Content'
+    });
+
+    // 然后更新它
+    const result = await ExtensionService.updateExtension(created.data.id, {
+      description: 'Updated description'
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.data.description).toBe('Updated description');
+  });
+
+  test('should return error for non-existent extension', async () => {
+    const result = await ExtensionService.updateExtension(99999, {
+      description: 'Updated description'
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('Extension not found');
+  });
+
+  test('should return error when no valid fields to update', async () => {
+    const created = await ExtensionService.createExtension({
+      name: 'test-no-valid-fields',
+      type: 'command',
+      content: 'test content'
+    });
+
+    const result = await ExtensionService.updateExtension(created.data.id, {
+      invalidField: 'value',
+      anotherInvalid: 'value'
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('No valid fields to update');
+  });
+
+  test('should update multiple fields at once', async () => {
+    const created = await ExtensionService.createExtension({
+      name: 'test-multiple-update',
+      type: 'command',
+      description: 'Original description',
+      content: 'Original content',
+      tags: ['original']
+    });
+
+    const result = await ExtensionService.updateExtension(created.data.id, {
+      description: 'Updated description',
+      tags: ['updated', 'tags'],
+      category: 'development',
+      version: '2.0.0',
+      author: 'test-author'
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.data.description).toBe('Updated description');
+    expect(result.data.tags).toEqual(['updated', 'tags']);
+    expect(result.data.category).toBe('development');
+    expect(result.data.version).toBe('2.0.0');
+    expect(result.data.author).toBe('test-author');
+  });
+
+  test('should not update name and type fields', async () => {
+    const created = await ExtensionService.createExtension({
+      name: 'test-protected-fields',
+      type: 'command',
+      content: 'test content'
+    });
+
+    const result = await ExtensionService.updateExtension(created.data.id, {
+      name: 'new-name',
+      type: 'agent',
+      description: 'Updated description'
+    });
+
+    expect(result.success).toBe(true);
+    // name 和 type 应该保持不变
+    expect(result.data.name).toBe('test-protected-fields');
+    expect(result.data.type).toBe('command');
+    // 只有 description 应该被更新
+    expect(result.data.description).toBe('Updated description');
+  });
+});

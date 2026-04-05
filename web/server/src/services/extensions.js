@@ -138,9 +138,50 @@ async function createExtension(data) {
   }
 }
 
+/**
+ * 更新扩展
+ * @param {number} id - 扩展 ID
+ * @param {object} data - 更新数据
+ * @returns {Promise<object>} 更新结果
+ */
+async function updateExtension(id, data) {
+  const existing = await getExtension(id);
+  if (!existing) {
+    return {
+      success: false,
+      error: 'Extension not found'
+    };
+  }
+
+  const updates = {};
+  const allowedFields = ['description', 'content', 'tags', 'category', 'version', 'author'];
+
+  for (const field of allowedFields) {
+    if (data[field] !== undefined) {
+      updates[field] = field === 'tags' && data[field] ? JSON.stringify(data[field]) : data[field];
+    }
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return {
+      success: false,
+      error: 'No valid fields to update'
+    };
+  }
+
+  await db.update('extensions', updates, { id });
+
+  const extension = await getExtension(id);
+  return {
+    success: true,
+    data: extension
+  };
+}
+
 module.exports = {
   normalizeExtension,
   getExtensions,
   getExtension,
-  createExtension
+  createExtension,
+  updateExtension
 };
