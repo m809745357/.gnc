@@ -10,6 +10,7 @@ import { dialogueCommand } from './commands/dialogue.mjs';
 import { initConfig } from './commands/init.mjs';
 import { runMigrations } from './scripts/migrate-mysql.mjs';
 import { PromptCommands } from './commands/prompt.mjs';
+import { ExtensionsCommands } from './commands/extensions.mjs';
 import { platform } from './platform/index.mjs';
 import { logger } from './utils/logger.mjs';
 
@@ -31,6 +32,7 @@ const webCommands = new WebCommands();
 const protocolCommands = new ProtocolCommands();
 const proxyCommands = new ProxyCommands();
 const promptCommands = new PromptCommands();
+const extensionsCommands = new ExtensionsCommands();
 
 // ============ 配置管理 ============
 
@@ -494,6 +496,115 @@ program
     }
     const extraArgs = process.argv.slice(4);
     await configCommands.launch(configName, extraArgs);
+  });
+
+// ============ 扩展管理 ============
+
+// gnc extensions (默认列出所有扩展)
+program
+  .command('extensions')
+  .description('管理 Claude 扩展')
+  .action(async () => {
+    await extensionsCommands.list();
+  });
+
+// gnc extensions:list
+program
+  .command('extensions:list')
+  .description('列出所有扩展')
+  .option('--type <type>', '按类型筛选')
+  .option('--tag <tag>', '按标签筛选')
+  .option('--search <keyword>', '搜索关键词')
+  .action(async (options) => {
+    await extensionsCommands.list(options);
+  });
+
+// gnc extensions:show <name>
+program
+  .command('extensions:show <name>')
+  .description('显示扩展详情')
+  .action(async (name) => {
+    await extensionsCommands.show(name);
+  });
+
+// gnc extensions create <name>
+program
+  .command('extensions:create <name>')
+  .description('创建新扩展')
+  .option('--type <type>', '扩展类型')
+  .option('--from-template <template>', '从模板创建')
+  .action(async (name, options) => {
+    await extensionsCommands.create(name, options);
+  });
+
+// gnc extensions edit <name>
+program
+  .command('extensions:edit <name>')
+  .description('编辑扩展')
+  .action(async (name) => {
+    await extensionsCommands.edit(name);
+  });
+
+// gnc extensions delete <name>
+program
+  .command('extensions:delete <name>')
+  .description('删除扩展')
+  .action(async (name) => {
+    await extensionsCommands.delete(name);
+  });
+
+// gnc extensions install <name>
+program
+  .command('extensions:install <name>')
+  .description('安装扩展到工作区')
+  .option('--workspace <path>', '工作区路径')
+  .action(async (name, options) => {
+    await extensionsCommands.install(name, options);
+  });
+
+// gnc extensions uninstall <name>
+program
+  .command('extensions:uninstall <name>')
+  .description('从工作区卸载扩展')
+  .option('--workspace <path>', '工作区路径')
+  .action(async (name, options) => {
+    await extensionsCommands.uninstall(name, options);
+  });
+
+// gnc extensions list --workspace <path>
+program
+  .command('extensions:list-workspace')
+  .description('列出工作区扩展')
+  .option('--workspace <path>', '工作区路径')
+  .action(async (options) => {
+    await extensionsCommands.listWorkspace(options);
+  });
+
+// gnc extensions status --workspace <path>
+program
+  .command('extensions:status')
+  .description('显示工作区扩展状态')
+  .option('--workspace <path>', '工作区路径')
+  .action(async (options) => {
+    await extensionsCommands.status(options);
+  });
+
+// gnc extensions templates
+program
+  .command('extensions:templates')
+  .description('列出扩展模板')
+  .option('--type <type>', '按类型筛选')
+  .action(async (options) => {
+    await extensionsCommands.templatesList(options);
+  });
+
+// gnc extensions templates list
+program
+  .command('extensions:templates:list')
+  .description('列出扩展模板')
+  .option('--type <type>', '按类型筛选')
+  .action(async (options) => {
+    await extensionsCommands.templatesList(options);
   });
 
 // ============ 自动补全 ============
