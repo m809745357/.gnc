@@ -210,7 +210,7 @@ function normalizeTemplate(tmpl) {
     type: tmpl.type,
     description: tmpl.description,
     content: tmpl.content,
-    parameters: tmpl.parameters ? JSON.parse(tmpl.parameters) : {},
+    parameters: tmpl.parameters || {},
     createdAt: tmpl.created_at
   };
 }
@@ -244,6 +244,56 @@ async function getTemplates(options = {}) {
   };
 }
 
+/**
+ * 渲染模板内容，替换变量
+ * @param {string} content - 模板内容
+ * @param {object} variables - 变量对象
+ * @returns {string} 渲染后的内容
+ */
+function renderTemplate(content, variables = {}) {
+  return content.replace(/\{\{(\w+)\}\}/g, (match, varName) => {
+    return variables[varName] !== undefined ? variables[varName] : match;
+  });
+}
+
+/**
+ * 基于模板创建扩展
+ * @param {number} templateId - 模板 ID
+ * @param {object} options - 选项
+ * @param {string} options.name - 扩展名称
+ * @param {object} options.parameters - 模板参数
+ * @returns {Promise<object>} 创建结果
+ */
+async function createFromTemplate(templateId, options) {
+  const { name, parameters = {} } = options;
+
+  if (!name) {
+    return {
+      success: false,
+      error: 'Missing required field: name'
+    };
+  }
+
+  const templates = await db.query('SELECT * FROM extension_templates WHERE id = ?', [templateId]);
+  const template = normalizeTemplate(templates[0]);
+
+  if (!template) {
+    return {
+      success: false,
+      error: 'Template not found'
+    };
+  }
+
+  const content = renderTemplate(template.content, parameters);
+
+  return await createExtension({
+    name,
+    type: template.type,
+    content,
+    description: `Created from template: ${template.name}`
+  });
+}
+
 module.exports = {
   normalizeExtension,
   getExtensions,
@@ -251,5 +301,6 @@ module.exports = {
   createExtension,
   updateExtension,
   deleteExtension,
-  getTemplates
+  getTemplates,
+  createFromTemplate
 };

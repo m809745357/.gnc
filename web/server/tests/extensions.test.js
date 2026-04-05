@@ -338,3 +338,60 @@ describe('ExtensionService.getTemplates', () => {
     expect(result.items).toEqual([]);
   });
 });
+
+describe('ExtensionService.createFromTemplate', () => {
+  beforeEach(async () => {
+    // 清理测试数据
+    try {
+      await db.execute('DELETE FROM extension_templates WHERE name LIKE \'test-%\'');
+      await db.execute('DELETE FROM extensions WHERE name LIKE \'test-%\'');
+    } catch (e) {
+      // 表可能还不存在，忽略
+    }
+  });
+
+  test('should create extension from template', async () => {
+    // 首先创建一个模板
+    const insertResult = await db.execute(
+      `INSERT INTO extension_templates (name, type, description, content, parameters) VALUES (?, ?, ?, ?, ?)`,
+      ['test-basic-command', 'command', 'Basic command template', '# {{name}}\n\n{{description}}', JSON.stringify({ name: { type: 'string' }, description: { type: 'string' } })]
+    );
+
+    const templateId = insertResult.insertId;
+
+    // 然后从模板创建扩展
+    const result = await ExtensionService.createFromTemplate(templateId, {
+      name: 'test-my-command',
+      parameters: { name: 'My Command', description: 'My custom command' }
+    });
+
+    if (!result.success) {
+      console.log('Error:', result.error);
+    }
+
+    expect(result.success).toBe(true);
+    expect(result.data.content).toContain('My Command');
+    expect(result.data.content).toContain('My custom command');
+    expect(result.data.name).toBe('test-my-command');
+    expect(result.data.type).toBe('command');
+  });
+
+  test('should fail when template not found', async () => {
+    const result = await ExtensionService.createFromTemplate(99999, {
+      name: 'test-nonexistent',
+      parameters: {}
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('Template not found');
+  });
+
+  test('should fail when name is missing', async () => {
+    const result = await ExtensionService.createFromTemplate(1, {
+      parameters: {}
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('Missing required field: name');
+  });
+});
