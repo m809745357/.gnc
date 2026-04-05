@@ -9,6 +9,7 @@ import { notifyCommand } from './commands/notify.mjs';
 import { dialogueCommand } from './commands/dialogue.mjs';
 import { initConfig } from './commands/init.mjs';
 import { runMigrations } from './scripts/migrate-mysql.mjs';
+import { PromptCommands } from './commands/prompt.mjs';
 import { platform } from './platform/index.mjs';
 import { logger } from './utils/logger.mjs';
 
@@ -29,6 +30,7 @@ const configCommands = new ConfigCommands();
 const webCommands = new WebCommands();
 const protocolCommands = new ProtocolCommands();
 const proxyCommands = new ProxyCommands();
+const promptCommands = new PromptCommands();
 
 // ============ 配置管理 ============
 
@@ -317,6 +319,47 @@ hookCmd
   .description('记录用户对话（用于 Git 钩子）')
   .action(() => dialogueCommand());
 
+// ============ Prompt 模板管理 ============
+
+const promptCmd = program
+  .command('prompt')
+  .alias('prompts')
+  .description('Prompt 模板管理');
+
+promptCmd
+  .command('list')
+  .alias('ls')
+  .description('列出所有模板')
+  .option('-c, --category <category>', '按分类过滤')
+  .option('-f, --favorite', '只显示收藏')
+  .option('-s, --search <keyword>', '搜索关键词')
+  .action((options) => promptCommands.list(options));
+
+promptCmd
+  .command('show <idOrName>')
+  .description('查看模板详情')
+  .action((idOrName) => promptCommands.show(idOrName));
+
+promptCmd
+  .command('use <idOrName>')
+  .description('交互式使用模板')
+  .action((idOrName) => promptCommands.use(idOrName));
+
+promptCmd
+  .command('search <keyword>')
+  .description('搜索模板')
+  .action((keyword) => promptCommands.search(keyword));
+
+promptCmd
+  .command('favorite <idOrName>')
+  .description('切换收藏状态')
+  .action((idOrName) => promptCommands.favorite(idOrName));
+
+promptCmd
+  .command('delete <idOrName>')
+  .description('删除模板')
+  .action((idOrName) => promptCommands.delete(idOrName));
+
 // ============ 整体状态 ============
 
 program
@@ -476,7 +519,7 @@ _gnc_completion() {
 
   # 主命令
   if [[ \${cword} -eq 1 ]]; then
-    COMPREPLY=($(compgen -W "config service protocol system hook exec status completion help" -- "\$cur"))
+    COMPREPLY=($(compgen -W "config service protocol system hook prompt exec status completion help" -- "\$cur"))
     return
   fi
 
@@ -509,6 +552,12 @@ _gnc_completion() {
     COMPREPLY=($(compgen -W "notify dialogue" -- "\$cur"))
     return
   fi
+
+  # prompt 子命令
+  if [[ "\$prev" == "prompt" || "\$prev" == "prompts" ]]; then
+    COMPREPLY=($(compgen -W "list ls show use search favorite delete" -- "\$cur"))
+    return
+  fi
 }
 
 complete -F _gnc_completion gnc
@@ -527,7 +576,7 @@ complete -F _gnc_completion gnc
 Register-ArgumentCompleter -Native -CommandName gnc -ScriptBlock {
   param(\$wordToComplete, \$commandAst, \$cursorPosition)
 
-  \$commands = @('config', 'service', 'protocol', 'system', 'hook', 'exec', 'status', 'completion', 'help')
+  \$commands = @('config', 'service', 'protocol', 'system', 'hook', 'prompt', 'exec', 'status', 'completion', 'help')
 
   \$subCommands = @{
     'config' = @('list', 'ls', 'select', 'use', 'launch')
@@ -535,6 +584,7 @@ Register-ArgumentCompleter -Native -CommandName gnc -ScriptBlock {
     'protocol' = @('register', 'unregister', 'status')
     'system' = @('init', 'migrate', 'debug')
     'hook' = @('notify', 'dialogue')
+    'prompt' = @('list', 'ls', 'show', 'use', 'search', 'favorite', 'delete')
   }
 
   \$ast = \$commandAst.ToString().Split()
@@ -582,6 +632,14 @@ complete -c gnc -n __fish_use_subcommand -a system -d "系统管理"
 complete -c gnc -n "__fish_seen_subcommand_from system" -a init -d "初始化配置"
 complete -c gnc -n "__fish_seen_subcommand_from system" -a migrate -d "数据库迁移"
 complete -c gnc -n "__fish_seen_subcommand_from system" -a debug -d "调试数据库"
+
+complete -c gnc -n __fish_use_subcommand -a prompt -d "Prompt 模板管理"
+complete -c gnc -n "__fish_seen_subcommand_from prompt" -a list ls -d "列出所有模板"
+complete -c gnc -n "__fish_seen_subcommand_from prompt" -a show -d "查看模板详情"
+complete -c gnc -n "__fish_seen_subcommand_from prompt" -a use -d "使用模板"
+complete -c gnc -n "__fish_seen_subcommand_from prompt" -a search -d "搜索模板"
+complete -c gnc -n "__fish_seen_subcommand_from prompt" -a favorite -d "切换收藏"
+complete -c gnc -n "__fish_seen_subcommand_from prompt" -a delete -d "删除模板"
 
 complete -c gnc -n __fish_use_subcommand -a exec -d "启动 Claude Code"
 complete -c gnc -n __fish_use_subcommand -a status -d "查看整体状态"

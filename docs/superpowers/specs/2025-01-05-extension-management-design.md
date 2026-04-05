@@ -68,30 +68,45 @@ web/
 │   └── src/
 │       ├── db/
 │       │   └── schema/
-│       │       ├── extensions.sql       # 扩展表
-│       │       └── templates.sql        # 模板表
+│       │       ├── 006_extensions.sql          # 扩展表
+│       │       └── 007_extension_templates.sql  # 扩展模板表
 │       ├── routes/
-│       │   └── extensions.js            # 扩展 API 路由
+│       │   └── extensions.js                    # 扩展 API 路由
 │       └── services/
-│           ├── ExtensionService.js      # 扩展服务
-│           ├── TemplateService.js       # 模板服务
-│           └── InstallerService.js      # 安装服务
+│           └── extensions.js                    # 扩展服务（统一服务文件，包含 CRUD、模板、安装功能）
 │
 └── client/
     └── src/
         ├── views/
-        │   ├── ExtensionsLibrary.vue    # 扩展库页面
-        │   ├── WorkspaceExtensions.vue  # 工作区扩展页面
-        │   └── ExtensionEditor.vue      # 扩展编辑器
+        │   ├── ExtensionsLibrary.vue            # 扩展库页面
+        │   ├── ProjectExtensions.vue            # 项目扩展页面（区别于现有工作区管理）
+        │   └── ExtensionEditor.vue              # 扩展编辑器
+        ├── router.js                            # 添加扩展相关路由
         └── api/
-            └── extensions.js            # 扩展 API 客户端
+            └── extensions.js                     # 扩展 API 客户端
+
+cli/
+└── src/
+    └── commands/
+        └── ExtensionsCommands.mjs               # 扩展命令（遵循现有命令模式）
 ```
+
+### 2.3 与现有系统的关系
+
+| 现有功能 | 新增功能 | 关系说明 |
+|---------|---------|---------|
+| `WorkspaceList.vue` | `ProjectExtensions.vue` | 新页面专注于扩展管理，复用工作区路径概念 |
+| `prompt_templates` 表 | `extension_templates` 表 | 独立的模板系统，互不影响 |
+| `ConfigCommands` 类 | `ExtensionsCommands` 类 | 遵循相同命令类模式 |
+| 错误格式 `{error, code, details}` | 统一错误格式 | 与现有 API 保持一致 |
 
 ---
 
 ## 三、数据库设计
 
 ### 3.1 扩展表 (extensions)
+
+**文件：** `web/server/src/db/schema/006_extensions.sql`
 
 ```sql
 CREATE TABLE IF NOT EXISTS extensions (
@@ -112,7 +127,11 @@ CREATE TABLE IF NOT EXISTS extensions (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ```
 
-### 3.2 模板表 (extension_templates)
+### 3.2 扩展模板表 (extension_templates)
+
+**文件：** `web/server/src/db/schema/007_extension_templates.sql`
+
+**注意：** 使用 `extension_templates` 表名以区别于现有的 `prompt_templates` 表，两者功能独立。
 
 ```sql
 CREATE TABLE IF NOT EXISTS extension_templates (
@@ -302,7 +321,53 @@ Response:
 
 ## 五、CLI 命令设计
 
-### 5.1 命令列表
+### 5.1 命令实现模式
+
+遵循现有 CLI 架构，创建 `ExtensionsCommands` 类：
+
+```javascript
+// cli/src/commands/ExtensionsCommands.mjs
+export class ExtensionsCommands {
+  constructor(apiClient) {
+    this.api = apiClient;
+  }
+
+  // 扩展库管理
+  async list(options) { /* ... */ }
+  async show(name) { /* ... */ }
+  async create(name, options) { /* ... */ }
+  async edit(name) { /* ... */ }
+  async delete(name) { /* ... */ }
+
+  // 安装/卸载
+  async install(name, options) { /* ... */ }
+  async uninstall(name, options) { /* ... */ }
+
+  // 工作区查看
+  async listWorkspace(options) { /* ... */ }
+  async status(options) { /* ... */ }
+
+  // 模板管理
+  async templatesList(options) { /* ... */ }
+}
+```
+
+在 `cli/src/index.mjs` 中注册：
+
+```javascript
+import { ExtensionsCommands } from './commands/ExtensionsCommands.mjs';
+
+// 注册扩展命令
+program
+  .command('extensions')
+  .description('管理 Claude 扩展')
+  .action(async (options) => {
+    const commands = new ExtensionsCommands(apiClient);
+    // 处理子命令
+  });
+```
+
+### 5.2 命令列表
 
 ```bash
 # 扩展库管理
@@ -324,7 +389,7 @@ gnc extensions status --workspace <path>
 gnc extensions templates list [--type <type>]
 ```
 
-### 5.2 使用示例
+### 5.3 使用示例
 
 ```bash
 # 查看所有 command 类型的扩展
@@ -356,22 +421,113 @@ gnc extensions edit deploy
    ↓
 3. 验证工作区路径存在
    ↓
-4. 根据扩展类型确定目标路径：
-   - command → {workspace}/.claude/commands/{name}.md
-   - agent   → {workspace}/.claude/agents/{name}/
-   - skill   → {workspace}/.claude/skills/{name}.md
-   - mcp     → {workspace}/.claude/mcp.json (合并)
+4. 根据扩展类型确定目标路径和写入策略：
+   ┌─────────────────────────────────────────────────────────────┐
+   │ command → {workspace}/.claude/commands/{name}.md            │
+   │   策略：直接写入文件，已存在则根据 force 参数决定是否覆盖    │
+   ├─────────────────────────────────────────────────────────────┤
+   │ agent   → {workspace}/.claude/agents/{name}/                │
+   │   策略：创建目录，写入 index.md，已存在则根据 force 参数决定  │
+   ├─────────────────────────────────────────────────────────────┤
+   │ skill   → {workspace}/.claude/skills/{name}.md              │
+   │   策略：直接写入文件，已存在则根据 force 参数决定是否覆盖    │
+   ├─────────────────────────────────────────────────────────────┤
+   │ mcp     → {workspace}/.claude/mcp.json                      │
+   │   策略：JSON 合并（详见 6.3 MCP 合并策略）                  │
+   └─────────────────────────────────────────────────────────────┘
    ↓
-5. 检查目标文件是否已存在
-   - 存在且 force=false → 返回错误
-   - 存在且 force=true → 覆盖
+5. 执行写入操作
    ↓
-6. 创建目录（如需要）
-   ↓
-7. 写入文件内容
-   ↓
-8. 返回成功
+6. 返回成功（包含安装路径信息）
 ```
+
+### 6.2 卸载流程
+
+```
+1. 接收卸载请求（扩展名称 + 类型 + 工作区路径）
+   ↓
+2. 确定文件路径
+   ↓
+3. 检查文件是否存在
+   ↓
+4. 执行删除操作
+   - command/skill: 删除文件
+   - agent: 删除整个目录
+   - mcp: 从 mcp.json 中移除配置
+   ↓
+5. 清理空目录（可选）
+   ↓
+6. 返回成功
+```
+
+### 6.3 MCP 合并策略
+
+MCP 扩展安装需要合并到项目的 `.claude/mcp.json` 文件中。
+
+#### 文件结构
+```json
+{
+  "mcpServers": {
+    "server-name": {
+      "command": "path/to/server",
+      "args": ["--arg1", "arg2"],
+      "env": {
+        "KEY": "value"
+      }
+    }
+  }
+}
+```
+
+#### 合并逻辑
+
+**场景 A：mcp.json 不存在**
+- 创建新文件，写入扩展内容
+
+**场景 B：mcp.json 已存在**
+1. 读取现有 mcp.json
+2. 解析扩展内容（JSON 格式）
+3. 检查服务器名称冲突：
+   - 无冲突：直接合并到 mcpServers
+   - 有冲突：
+     - `force=false`：返回错误，提示用户
+     - `force=true`：覆盖现有配置
+
+#### 合并示例
+
+**现有 mcp.json：**
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path"]
+    }
+  }
+}
+```
+
+**安装新的 "postgres" MCP：**
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path"]
+    },
+    "postgres": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-postgres"],
+      "env": {
+        "POSTGRES_CONNECTION_STRING": "postgresql://..."
+      }
+    }
+  }
+}
+```
+
+#### 卸载逻辑
+从 mcp.json 中移除对应的 mcpServers 配置项。
 
 ### 6.2 卸载流程
 
@@ -484,63 +640,176 @@ gnc extensions edit deploy
 
 ### 9.2 错误响应格式
 
+**统一使用现有项目错误格式：**
+
 ```json
 {
-  "success": false,
-  "error": {
-    "code": "WORKSPACE_NOT_FOUND",
-    "message": "工作区不存在",
-    "details": "/invalid/path"
-  }
+  "error": "工作区不存在",
+  "code": "WORKSPACE_NOT_FOUND",
+  "details": "/invalid/path"
 }
+```
+
+**成功响应格式：**
+
+```json
+{
+  "success": true,
+  "data": { /* 响应数据 */ }
+}
+```
+
+### 9.3 与现有错误处理的一致性
+
+遵循 `web/server/src/routes/config.js` 等现有路由的错误处理模式：
+
+```javascript
+// 错误示例
+if (!workspaceExists) {
+  return res.status(404).json({
+    error: '工作区不存在',
+    code: 'WORKSPACE_NOT_FOUND',
+    details: workspacePath
+  });
+}
+
+// 成功示例
+res.json({
+  success: true,
+  data: result
+});
 ```
 
 ---
 
 ## 十、实施计划
 
-### 阶段一：基础服务（优先级：高）
-- [ ] 创建数据库表
-- [ ] 实现 ExtensionService（CRUD）
-- [ ] 实现 TemplateService
-- [ ] 编写单元测试
+### 阶段一：数据库和基础服务（优先级：高，依赖：无）
 
-### 阶段二：安装/卸载功能（优先级：高）
-- [ ] 实现 InstallerService
-- [ ] 实现 WorkspaceService（文件系统读取）
-- [ ] 编写集成测试
+**任务列表：**
+1. 创建数据库迁移文件
+   - `006_extensions.sql`
+   - `007_extension_templates.sql`
+2. 实现扩展服务 `web/server/src/services/extensions.js`
+   - `createExtension()` - 创建扩展
+   - `getExtensions()` - 获取扩展列表（支持筛选）
+   - `getExtension()` - 获取单个扩展
+   - `updateExtension()` - 更新扩展
+   - `deleteExtension()` - 删除扩展
+3. 实现模板服务（集成在 extensions.js 中）
+   - `getTemplates()` - 获取模板列表
+   - `createFromTemplate()` - 基于模板创建扩展
+4. 编写单元测试
 
-### 阶段三：API 接口（优先级：高）
-- [ ] 扩展管理 API
-- [ ] 安装/卸载 API
-- [ ] 工作区 API
-- [ ] 模板 API
+**完成标准：** 所有单元测试通过，服务可以通过 API 调用进行基本 CRUD 操作
 
-### 阶段四：CLI 命令（优先级：中）
-- [ ] 扩展管理命令
-- [ ] 安装/卸载命令
-- [ ] 模板相关命令
+---
 
-### 阶段五：Web 界面（优先级：中）
-- [ ] 扩展库页面
-- [ ] 工作区详情页
-- [ ] 扩展编辑器
+### 阶段二：安装/卸载功能（优先级：高，依赖：阶段一）
+
+**任务列表：**
+1. 实现安装服务（集成在 extensions.js 中）
+   - `installToWorkspace()` - 安装扩展到工作区
+   - `uninstallFromWorkspace()` - 从工作区卸载扩展
+   - 实现 MCP 合并逻辑
+   - 实现路径验证和安全检查
+2. 实现工作区服务
+   - `getWorkspaceExtensions()` - 读取工作区已安装扩展
+3. 编写集成测试（测试文件系统操作）
+
+**完成标准：** 可以成功安装/卸载各类型扩展，MCP 合并正确
+
+---
+
+### 阶段三：API 接口（优先级：高，依赖：阶段一、二）
+
+**任务列表：**
+1. 创建路由文件 `web/server/src/routes/extensions.js`
+2. 实现扩展管理 API 端点
+   - GET /api/extensions
+   - POST /api/extensions
+   - PUT /api/extensions/:id
+   - DELETE /api/extensions/:id
+3. 实现安装/卸载 API 端点
+   - POST /api/extensions/:id/install
+   - DELETE /api/workspaces/extensions
+4. 实现工作区 API 端点
+   - GET /api/workspaces/extensions
+5. 实现模板 API 端点
+   - GET /api/templates
+   - POST /api/extensions/from-template
+6. API 测试
+
+**完成标准：** 所有 API 端点正常工作，错误处理符合项目规范
+
+---
+
+### 阶段四：CLI 命令（优先级：中，依赖：阶段三）
+
+**任务列表：**
+1. 创建 `cli/src/commands/ExtensionsCommands.mjs`
+2. 实现扩展管理命令
+   - list, show, create, edit, delete
+3. 实现安装/卸载命令
+   - install, uninstall
+4. 实现工作区查看命令
+   - list --workspace, status --workspace
+5. 实现模板命令
+   - templates list
+6. 在 `cli/src/index.mjs` 中注册命令
+
+**完成标准：** 所有 CLI 命令可用，与 API 正确交互
+
+---
+
+### 阶段五：Web 界面（优先级：中，依赖：阶段三）
+
+**任务列表：**
+1. 创建扩展库页面 `ExtensionsLibrary.vue`
+   - 扩展列表、搜索、筛选
+   - 创建/编辑/删除操作
+2. 创建项目扩展页面 `ProjectExtensions.vue`
+   - 显示已安装扩展
+   - 安装/卸载功能
+3. 创建扩展编辑器 `ExtensionEditor.vue`
+   - 代码编辑器集成
+4. 更新路由配置 `client/src/router.js`
+5. API 客户端 `client/src/api/extensions.js`
+
+**完成标准：** Web 界面功能完整，用户体验良好
 
 ---
 
 ## 十一、非功能性需求
 
 ### 11.1 性能
-- 扩展列表查询 < 100ms
-- 安装操作 < 1s
+
+基于以下假设条件：
+- 扩展库规模：100-1000 个扩展
+- 数据库：本地 MySQL，网络延迟 < 5ms
+
+| 操作 | 性能目标 | 测试条件 |
+|------|---------|---------|
+| 扩展列表查询 | < 100ms | 1000 个扩展，带筛选 |
+| 单个扩展获取 | < 50ms | 按 ID 查询 |
+| 创建/更新扩展 | < 100ms | 内容 < 10KB |
+| 安装扩展 | < 1s | 本地文件系统，内容 < 10KB |
+| 工作区扩展扫描 | < 500ms | 50 个文件 |
 
 ### 11.2 安全
-- 工作区路径验证，防止路径遍历
-- 文件内容大小限制
+
+| 风险 | 防护措施 |
+|------|---------|
+| 路径遍历攻击 | 验证工作区路径，禁止 `../`，限制在用户目录 |
+| 恶意文件内容 | 限制扩展内容大小（最大 1MB），验证 JSON 格式 |
+| MCP 注入 | 验证 MCP 配置，仅允许安全字段 |
 
 ### 11.3 可维护性
-- 代码遵循现有项目规范
-- 充分的单元测试覆盖
+
+- 代码遵循现有项目规范（参考 `config.js`、`notification.js`）
+- 单元测试覆盖率 > 80%
+- 关键流程有日志记录
+- API 文档与代码同步更新
 
 ---
 
