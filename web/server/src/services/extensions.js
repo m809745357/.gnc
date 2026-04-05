@@ -1,3 +1,4 @@
+const path = require('path');
 const db = require('../db/mysql');
 
 function log(level, message, data = {}) {
@@ -294,6 +295,45 @@ async function createFromTemplate(templateId, options) {
   });
 }
 
+/**
+ * 获取扩展在项目中的目标路径
+ * @param {string} workspacePath - 工作区路径
+ * @param {object} extension - 扩展对象
+ * @returns {object} 目标路径信息
+ */
+function getExtensionTargetPath(workspacePath, extension) {
+  const claudeDir = path.join(workspacePath, '.claude');
+
+  switch (extension.type) {
+    case 'command':
+      return {
+        dir: claudeDir,
+        file: path.join(claudeDir, 'commands', `${extension.name}.md`),
+        type: 'file'
+      };
+    case 'skill':
+      return {
+        dir: claudeDir,
+        file: path.join(claudeDir, 'skills', `${extension.name}.md`),
+        type: 'file'
+      };
+    case 'agent':
+      return {
+        dir: path.join(claudeDir, 'agents', extension.name),
+        file: path.join(claudeDir, 'agents', extension.name, 'skill.md'),
+        type: 'directory'
+      };
+    case 'mcp':
+      return {
+        dir: claudeDir,
+        file: path.join(claudeDir, 'mcp.json'),
+        type: 'mcp'
+      };
+    default:
+      throw new Error(`Unknown extension type: ${extension.type}`);
+  }
+}
+
 module.exports = {
   normalizeExtension,
   getExtensions,
@@ -302,5 +342,6 @@ module.exports = {
   updateExtension,
   deleteExtension,
   getTemplates,
-  createFromTemplate
+  createFromTemplate,
+  getExtensionTargetPath
 };
