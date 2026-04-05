@@ -178,10 +178,32 @@ async function updateExtension(id, data) {
   };
 }
 
+/**
+ * 删除扩展
+ * @param {number} id - 扩展 ID
+ * @returns {Promise<object>} 删除结果
+ */
+async function deleteExtension(id) {
+  const existing = await getExtension(id);
+  if (!existing) {
+    return {
+      success: false,
+      error: 'Extension not found'
+    };
+  }
+
+  await db.query('DELETE FROM extensions WHERE id = ?', [id]);
+
+  return {
+    success: true
+  };
+}
+
 module.exports = {
   normalizeExtension,
   getExtensions,
   getExtension,
   createExtension,
-  updateExtension
+  updateExtension,
+  deleteExtension
 };

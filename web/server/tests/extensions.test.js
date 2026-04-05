@@ -288,3 +288,37 @@ describe('ExtensionService.updateExtension', () => {
     expect(result.data.description).toBe('Updated description');
   });
 });
+
+describe('ExtensionService.deleteExtension', () => {
+  beforeEach(async () => {
+    // 清理测试数据
+    try {
+      await db.execute('DELETE FROM extensions WHERE name LIKE \'test-%\'');
+    } catch (e) {
+      // 表可能还不存在，忽略
+    }
+  });
+
+  test('should delete an extension', async () => {
+    // 首先创建一个扩展
+    const created = await ExtensionService.createExtension({
+      name: 'test-delete',
+      type: 'command',
+      content: '# Delete Me'
+    });
+
+    // 然后删除它
+    const result = await ExtensionService.deleteExtension(created.data.id);
+    expect(result.success).toBe(true);
+
+    // 验证它已被删除
+    const found = await ExtensionService.getExtension(created.data.id);
+    expect(found).toBeNull();
+  });
+
+  test('should return error for non-existent extension', async () => {
+    const result = await ExtensionService.deleteExtension(99999);
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('Extension not found');
+  });
+});
