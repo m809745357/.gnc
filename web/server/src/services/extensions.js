@@ -1,6 +1,4 @@
 const db = require('../db/mysql');
-const fs = require('fs-extra');
-const path = require('path');
 
 function log(level, message, data = {}) {
   const timestamp = new Date().toISOString();
@@ -18,7 +16,7 @@ function normalizeExtension(ext) {
     type: ext.type,
     description: ext.description,
     content: ext.content,
-    tags: ext.tags ? JSON.parse(ext.tags) : [],
+    tags: typeof ext.tags === 'string' ? JSON.parse(ext.tags) : (ext.tags || []),
     category: ext.category,
     version: ext.version,
     author: ext.author,
@@ -27,6 +25,57 @@ function normalizeExtension(ext) {
   };
 }
 
+/**
+ * 获取扩展列表
+ * @param {object} options - 查询选项
+ * @param {string} options.type - 按类型筛选
+ * @param {string} options.tag - 按标签筛选
+ * @param {string} options.search - 搜索关键词
+ * @param {number} options.page - 页码
+ * @param {number} options.pageSize - 每页大小
+ * @returns {Promise<object>} 扩展列表
+ */
+async function getExtensions(options = {}) {
+  const { type, tag, search, page = 1, pageSize = 20 } = options;
+
+  let where = [];
+  let params = [];
+
+  if (type) {
+    where.push('type = ?');
+    params.push(type);
+  }
+  if (tag) {
+    where.push('JSON_CONTAINS(tags, ?)');
+    params.push(JSON.stringify(tag));
+  }
+  if (search) {
+    where.push('(name LIKE ? OR description LIKE ?)');
+    const term = `%${search}%`;
+    params.push(term, term);
+  }
+
+  const whereClause = where.length > 0 ? 'WHERE ' + where.join(' AND ') : '';
+
+  const total = await db.query(
+    `SELECT COUNT(*) as count FROM extensions ${whereClause}`,
+    params
+  );
+
+  const items = await db.query(
+    `SELECT * FROM extensions ${whereClause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+    [...params, parseInt(pageSize), (parseInt(page) - 1) * parseInt(pageSize)]
+  );
+
+  return {
+    items: items.map(normalizeExtension),
+    total: Number(total[0].count),
+    page: parseInt(page),
+    pageSize: parseInt(pageSize)
+  };
+}
+
 module.exports = {
-  normalizeExtension
+  normalizeExtension,
+  getExtensions
 };
