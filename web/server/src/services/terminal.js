@@ -99,6 +99,21 @@ class TerminalServer {
       session.on('data', onData);
       session.on('close', onClose);
 
+      // 刷新 PTY 缓存的初始输出（解决 WebSocket 连接前 PTY 输出丢失的问题）
+      const bufferedData = session.flush();
+      if (bufferedData.length > 0) {
+        console.log('[WebSocket Server] 发送缓存数据, 条数:', bufferedData.length);
+        bufferedData.forEach((data) => {
+          if (ws.readyState === ws.OPEN) {
+            ws.send(JSON.stringify({
+              type: 'data',
+              sessionId,
+              data,
+            }));
+          }
+        });
+      }
+
       // 监听 WebSocket 消息
       ws.on('message', (message) => {
         try {
@@ -123,6 +138,8 @@ class TerminalServer {
           conns.delete(ws);
           if (conns.size === 0) {
             this.connections.delete(sessionId);
+            // 最后一个客户端断开，标记分离状态以便后续输出被缓存
+            session.detach();
           }
         }
       });

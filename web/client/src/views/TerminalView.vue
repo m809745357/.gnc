@@ -11,79 +11,37 @@
     <!-- 主内容 -->
     <div class="relative z-10">
       <!-- 页面头部 -->
-      <header class="relative z-10 mb-8">
-        <div class="max-w-7xl mx-auto px-6">
-          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
-            <!-- 标题区域 -->
-            <div class="flex items-center gap-4">
-              <div class="relative">
-                <div class="absolute -inset-2 bg-[#00f0ff]/20 rounded-lg blur-md"></div>
-                <div class="relative w-12 h-12 flex items-center justify-center bg-[#0d1525] border border-[#00f0ff]/40 rounded-lg">
-                  <span class="text-[#00f0ff] text-2xl">⌘</span>
-                </div>
-              </div>
-              <div>
-                <h1 class="text-3xl font-bold text-white font-mono tracking-tight">
-                  TERMINAL
-                </h1>
-                <div class="flex items-center gap-2 mt-1">
-                  <span class="w-1.5 h-1.5 bg-[#00f0ff] animate-pulse"></span>
-                  <span class="text-xs text-[#00f0ff]/60 font-mono">WEB SHELL ACCESS</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- 操作按钮 -->
-            <div class="flex items-center gap-3">
-              <button
-                @click="createNewSession"
-                class="relative px-5 py-2.5 text-sm font-mono rounded bg-[#00f0ff]/10 text-[#00f0ff] border border-[#00f0ff]/30 hover:bg-[#00f0ff]/20 hover:border-[#00f0ff]/60 hover:shadow-[0_0_20px_rgba(0,240,255,0.3)] transition-all duration-300 overflow-hidden group"
-              >
-                <span class="relative z-10">+ NEW SESSION</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
+      <PageHeader
+        title="TERMINAL"
+        subtitle="WEB SHELL ACCESS"
+        icon="⌘"
+      >
+        <template #actions>
+          <Button @click="createNewSession" variant="primary">
+            + NEW SESSION
+          </Button>
+        </template>
+      </PageHeader>
 
       <!-- 会话统计概览 -->
       <main class="relative z-10 max-w-7xl mx-auto px-6">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <div class="overview-card active">
-            <div class="overview-icon">▶</div>
-            <div class="overview-content">
-              <div class="overview-label">ACTIVE</div>
-              <div class="overview-value">{{ activeCount }}</div>
-            </div>
-          </div>
-
-          <div class="overview-card total">
-            <div class="overview-icon">∑</div>
-            <div class="overview-content">
-              <div class="overview-label">TOTAL</div>
-              <div class="overview-value">{{ sessions.length }}</div>
-            </div>
-          </div>
-
-          <div class="overview-card shell">
-            <div class="overview-icon">$</div>
-            <div class="overview-content">
-              <div class="overview-label">SHELL</div>
-              <div class="overview-value">{{ currentShell }}</div>
-            </div>
-          </div>
-
-          <div class="overview-card status">
-            <div class="overview-icon">●</div>
-            <div class="overview-content">
-              <div class="overview-label">STATUS</div>
-              <div class="overview-value">{{ connectionStatus }}</div>
-            </div>
-          </div>
+          <OverviewCard label="ACTIVE" :value="activeCount" variant="active">
+            <template #icon>▶</template>
+          </OverviewCard>
+          <OverviewCard label="TOTAL" :value="sessions.length" variant="total">
+            <template #icon>∑</template>
+          </OverviewCard>
+          <OverviewCard label="SHELL" :value="currentShell" variant="shell">
+            <template #icon>$</template>
+          </OverviewCard>
+          <OverviewCard label="STATUS" :value="connectionStatus" variant="status">
+            <template #icon>●</template>
+          </OverviewCard>
         </div>
 
         <!-- 会话切换器 -->
-        <div class="flex items-center gap-2 px-4 py-2 gnc-bg-elevated border-b border-[#00f0ff]/30">
+        <div class="session-tabs">
           <div
             v-for="session in sessions"
             :key="session.sessionId"
@@ -148,25 +106,18 @@
             </div>
 
             <!-- 空状态 -->
-            <div
+            <EmptyState
               v-else
-              class="empty-state"
+              icon="⌘"
+              title="NO ACTIVE SESSION"
+              description="Create a new session to start using the terminal"
             >
-              <div class="relative mb-6">
-                <div class="absolute -inset-4 bg-[#00f0ff]/10 rounded-full blur-xl"></div>
-                <div class="relative w-24 h-24 flex items-center justify-center bg-[#0d1525] border-2 border-dashed border-[#00f0ff]/30 rounded-full">
-                  <span class="text-4xl">⌘</span>
-                </div>
-              </div>
-              <h3 class="text-xl text-white font-mono mb-2">NO ACTIVE SESSION</h3>
-              <p class="text-gray-500 font-mono text-sm mb-6">Create a new session to start using the terminal</p>
-              <button
-                @click="createNewSession"
-                class="gnc-btn gnc-btn-primary"
-              >
-                CREATE SESSION
-              </button>
-            </div>
+              <template #action>
+                <Button @click="createNewSession" variant="primary">
+                  CREATE SESSION
+                </Button>
+              </template>
+            </EmptyState>
           </div>
 
           <!-- 底部装饰线 -->
@@ -174,13 +125,42 @@
         </div>
       </main>
     </div>
+
+    <!-- 关闭会话确认对话框 -->
+    <ConfirmDialog
+      :show="showCloseConfirm"
+      title="Close Terminal Session"
+      :message="`Are you sure you want to close '${sessionToClose ? sessions.find(s => s.sessionId === sessionToClose)?.name : ''}'?`"
+      type="warning"
+      confirm-text="Close Session"
+      cancel-text="Cancel"
+      @confirm="confirmCloseSession"
+      @cancel="cancelCloseSession"
+      @close="cancelCloseSession"
+    >
+      <template #default>
+        <div class="close-confirm-details">
+          <p class="close-confirm-warning">
+            ⚠ This action will terminate the session and close all running processes.
+          </p>
+          <p class="close-confirm-info">
+            Any unsaved work or active commands will be lost.
+          </p>
+        </div>
+      </template>
+    </ConfirmDialog>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted } from 'vue';
-import { useTerminal } from '@/composables/useTerminal';
-import TerminalSession from '@/components/business/TerminalSession.vue';
+import { ref, computed, watch, nextTick, onMounted } from 'vue'
+import { useTerminal } from '@/composables/useTerminal'
+import PageHeader from '@/components/base/PageHeader.vue'
+import Button from '@/components/base/Button.vue'
+import OverviewCard from '@/components/base/OverviewCard.vue'
+import EmptyState from '@/components/base/EmptyState.vue'
+import TerminalSession from '@/components/business/TerminalSession.vue'
+import ConfirmDialog from '@/components/base/ConfirmDialog.vue'
 
 // 使用 terminal composable
 const {
@@ -195,40 +175,50 @@ const {
   sendInput,
   resize,
   setCurrentSession,
-} = useTerminal();
+} = useTerminal()
 
-const terminalRef = ref(null);
-const renamingSession = ref(null);
-const newSessionName = ref('');
-const renameInput = ref(null);
+const terminalRef = ref(null)
+const renamingSession = ref(null)
+const newSessionName = ref('')
+const renameInput = ref(null)
+const targetSessionId = ref(null) // 目标连接的会话ID
+const isConnecting = ref(false) // 是否正在连接
+
+// 关闭会话确认对话框
+const showCloseConfirm = ref(false)
+const sessionToClose = ref(null)
+
+// 终端数据缓存（用于在terminal未准备好时缓存WebSocket数据）
+const terminalDataCache = ref([])
+const isTerminalReady = ref(false)
 
 // 计算属性
 const activeCount = computed(() =>
   currentSessionId.value ? 1 : 0
-);
+)
 
 const currentShell = computed(() => {
   if (currentSession.value) {
     return currentSession.value.shell.includes('powershell') ? 'PWSH' :
            currentSession.value.shell.includes('cmd') ? 'CMD' :
-           currentSession.value.shell.includes('bash') ? 'BASH' : 'SHELL';
+           currentSession.value.shell.includes('bash') ? 'BASH' : 'SHELL'
   }
-  return 'NONE';
-});
+  return 'NONE'
+})
 
 const connectionStatus = computed(() => {
-  return currentSessionId.value ? 'ONLINE' : 'OFFLINE';
-});
+  return currentSessionId.value ? 'ONLINE' : 'OFFLINE'
+})
 
 /**
  * 创建新会话
  */
 async function createNewSession() {
   try {
-    const session = await createSession();
-    setCurrentSession(session.sessionId);
+    const session = await createSession()
+    setCurrentSession(session.sessionId)
   } catch (error) {
-    console.error('Failed to create session:', error);
+    console.error('Failed to create session:', error)
   }
 }
 
@@ -236,22 +226,22 @@ async function createNewSession() {
  * 切换会话
  */
 function switchSession(sessionId) {
-  setCurrentSession(sessionId);
+  setCurrentSession(sessionId)
 }
 
 /**
  * 开始重命名
  */
 function startRename(session) {
-  renamingSession.value = session.sessionId;
-  newSessionName.value = session.name;
+  renamingSession.value = session.sessionId
+  newSessionName.value = session.name
 
   nextTick(() => {
     if (renameInput.value && renameInput.value.length > 0) {
-      renameInput.value[0].focus();
-      renameInput.value[0].select();
+      renameInput.value[0].focus()
+      renameInput.value[0].select()
     }
-  });
+  })
 }
 
 /**
@@ -259,44 +249,129 @@ function startRename(session) {
  */
 async function confirmRename() {
   if (renamingSession.value && newSessionName.value.trim()) {
-    await renameSession(renamingSession.value, newSessionName.value.trim());
+    await renameSession(renamingSession.value, newSessionName.value.trim())
   }
-  cancelRename();
+  cancelRename()
 }
 
 /**
  * 取消重命名
  */
 function cancelRename() {
-  renamingSession.value = null;
-  newSessionName.value = '';
+  renamingSession.value = null
+  newSessionName.value = ''
 }
 
 /**
  * 关闭会话处理器
  */
 async function closeSessionHandler(sessionId) {
-  await closeSession(sessionId);
+  sessionToClose.value = sessionId
+  showCloseConfirm.value = true
+}
+
+/**
+ * 确认关闭会话
+ */
+async function confirmCloseSession() {
+  if (sessionToClose.value) {
+    await closeSession(sessionToClose.value)
+    showCloseConfirm.value = false
+    sessionToClose.value = null
+  }
+}
+
+/**
+ * 取消关闭会话
+ */
+function cancelCloseSession() {
+  showCloseConfirm.value = false
+  sessionToClose.value = null
+}
+
+/**
+ * 建立WebSocket连接
+ */
+function establishConnection(sessionId) {
+  if (!sessionId || isConnecting.value) {
+    console.log('[TerminalView] 跳过连接: sessionId=', sessionId, 'isConnecting=', isConnecting.value)
+    return
+  }
+
+  isConnecting.value = true
+  console.log('[TerminalView] 建立WebSocket连接:', sessionId, 'terminal已存在:', !!terminalRef.value)
+
+  // 清空之前的缓存
+  terminalDataCache.value = []
+
+  // 如果terminalRef已存在，说明terminal已经ready（虽然onTerminalReady可能不会再次触发）
+  const terminalIsReady = !!terminalRef.value
+  console.log('[TerminalView] terminal就绪状态:', terminalIsReady)
+  isTerminalReady.value = terminalIsReady
+
+  connect(sessionId, {
+    onData: (data) => {
+      if (terminalRef.value && isTerminalReady.value) {
+        // Terminal已准备好，直接写入
+        terminalRef.value.write(data)
+      } else {
+        // Terminal未准备好，缓存数据
+        terminalDataCache.value.push(data)
+      }
+    },
+    onClose: () => {
+      console.log('[TerminalView] WebSocket 连接关闭')
+      if (currentSessionId.value === sessionId) {
+        setCurrentSession(null)
+      }
+    },
+    onError: (error) => {
+      console.error('[TerminalView] WebSocket error:', error)
+    },
+  })
+
+  // 连接建立后重置标志
+  nextTick(() => {
+    isConnecting.value = false
+  })
 }
 
 /**
  * 终端就绪
  */
 function onTerminalReady(terminal) {
-  console.log('[TerminalView] Terminal 组件已就绪');
-  // 不在这里建立连接，由 watch(currentSessionId) 统一管理
-  // 避免重复连接
+  console.log('[TerminalView] Terminal 组件已就绪, targetSessionId=', targetSessionId.value)
+  isTerminalReady.value = true
+
+  // 写入缓存的数据
+  if (terminalDataCache.value.length > 0) {
+    console.log('[TerminalView] 写入缓存的数据, 条数:', terminalDataCache.value.length)
+    nextTick(() => {
+      terminalDataCache.value.forEach(data => {
+        if (terminalRef.value) {
+          terminalRef.value.write(data)
+        }
+      })
+      // 清空缓存
+      terminalDataCache.value = []
+    })
+  }
+
+  // Terminal组件准备好后，如果有待连接的会话ID，则建立连接
+  if (targetSessionId.value) {
+    establishConnection(targetSessionId.value)
+  }
 }
 
 /**
  * 终端输入数据
  */
 function onTerminalData(data) {
-  console.log('[TerminalView] 收到终端数据:', JSON.stringify(data), '当前会话:', currentSessionId.value);
+  console.log('[TerminalView] 收到终端数据:', JSON.stringify(data), '当前会话:', currentSessionId.value)
   if (currentSessionId.value) {
-    sendInput(currentSessionId.value, data);
+    sendInput(currentSessionId.value, data)
   } else {
-    console.error('[TerminalView] 没有当前会话，无法发送输入');
+    console.error('[TerminalView] 没有当前会话，无法发送输入')
   }
 }
 
@@ -305,126 +380,62 @@ function onTerminalData(data) {
  */
 function onTerminalResize({ cols, rows }) {
   if (currentSessionId.value) {
-    resize(currentSessionId.value, cols, rows);
+    resize(currentSessionId.value, cols, rows)
   }
 }
 
-// 监听当前会话变化，重新连接
+// 监听当前会话变化
 watch(currentSessionId, (newId, oldId) => {
-  if (oldId) {
-    // 断开旧连接（如果有）
-    // WebSocket 会在内部处理重连
-  }
+  console.log('[TerminalView] 会话变化:', { oldId, newId, terminalRef: !!terminalRef.value })
+  targetSessionId.value = newId
 
+  // 如果Terminal组件已准备好，立即建立连接
   if (newId && terminalRef.value) {
-    // 主动建立 WebSocket 连接
-    console.log('[TerminalView] 会话切换到:', newId);
-    connect(newId, {
-      onData: (data) => {
-        if (terminalRef.value) {
-          terminalRef.value.write(data);
-        }
-      },
-      onClose: () => {
-        console.log('[TerminalView] WebSocket 连接关闭');
-        if (currentSessionId.value === newId) {
-          setCurrentSession(null);
-        }
-      },
-      onError: (error) => {
-        console.error('[TerminalView] WebSocket error:', error);
-      },
-    });
+    establishConnection(newId)
+    // 切换会话后自动聚焦终端
+    nextTick(() => {
+      if (terminalRef.value) {
+        terminalRef.value.focus()
+        terminalRef.value.fit()
+      }
+    })
   }
-});
+  // 如果Terminal组件还未准备好，onTerminalReady会触发连接
+})
 
 // 组件挂载后，如果已有会话则设置当前会话
 onMounted(async () => {
-  await loadSessions();
+  await loadSessions()
   if (sessions.value.length > 0 && !currentSessionId.value) {
-    setCurrentSession(sessions.value[0].sessionId);
+    setCurrentSession(sessions.value[0].sessionId)
   }
-});
+})
 
 async function loadSessions() {
-  // 简单的加载函数
   try {
-    const { terminalApi } = await import('@/api/terminal');
-    const data = await terminalApi.getSessions();
-    sessions.value = data;
+    const { terminalApi } = await import('@/api/terminal')
+    const data = await terminalApi.getSessions()
+    sessions.value = data
   } catch (err) {
-    console.error('Failed to load sessions:', err);
+    console.error('Failed to load sessions:', err)
   }
 }
 </script>
 
 <style scoped>
-/* 概览卡片 */
-.overview-card {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 1rem;
-  background: rgba(13, 21, 37, 0.8);
-  border: 1px solid rgba(0, 240, 255, 0.1);
-  backdrop-filter: blur(10px);
-  border-radius: 0.5rem;
-  transition: all 0.3s ease;
-}
-
-.overview-card:hover {
-  border-color: rgba(0, 240, 255, 0.2);
-}
-
-.overview-icon {
-  width: 48px;
-  height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.5rem;
-  background: rgba(0, 240, 255, 0.1);
-  border: 1px solid rgba(0, 240, 255, 0.3);
-  border-radius: 50%;
-}
-
-.overview-icon.active {
-  color: #10b981;
-  border-color: #10b981;
-  background: rgba(16, 185, 129, 0.1);
-}
-
-.overview-icon.total {
-  color: #00f0ff;
-  border-color: #00f0ff;
-}
-
-.overview-icon.shell {
-  color: #a855f7;
-  border-color: #a855f7;
-  background: rgba(168, 85, 247, 0.1);
-}
-
-.overview-icon.status {
-  color: #6b7280;
-  border-color: #6b7280;
-}
-
-.overview-value {
-  font-family: 'Orbitron', sans-serif;
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-.overview-label {
-  font-size: 0.75rem;
-  color: #6b7280;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-}
-
 /* 会话标签 */
+.session-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 1rem;
+  background: rgba(10, 14, 39, 0.8);
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  border-bottom: none;
+  border-radius: 0.375rem 0.375rem 0 0;
+  overflow-x: auto;
+}
+
 .session-tab {
   position: relative;
   display: flex;
@@ -546,6 +557,7 @@ async function loadSessions() {
   border-radius: 0.375rem 0.375rem 0 0;
   cursor: pointer;
   transition: all 0.3s ease;
+  flex-shrink: 0;
 }
 
 .session-tab-add:hover {
@@ -561,7 +573,6 @@ async function loadSessions() {
   border: 1px solid rgba(0, 240, 255, 0.1);
   border-radius: 0.75rem;
   overflow: hidden;
-  backdrop-filter: blur(10px);
 }
 
 .terminal-decoration-line {
@@ -575,14 +586,17 @@ async function loadSessions() {
   min-height: 400px;
 }
 
-/* 空状态 */
-.empty-state {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+/* 覆盖 xterm.js 默认样式 */
+:deep(.xterm) {
+  padding: 8px;
+}
+
+:deep(.xterm-viewport) {
+  background-color: transparent !important;
+}
+
+:deep(.xterm-screen) {
+  background-color: transparent !important;
 }
 
 /* 列表过渡动画 */
@@ -601,16 +615,32 @@ async function loadSessions() {
   }
 }
 
-/* 覆盖 xterm.js 默认样式 */
-:deep(.xterm) {
-  padding: 8px;
+/* 关闭确认对话框样式 */
+.close-confirm-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
 }
 
-:deep(.xterm-viewport) {
-  background-color: transparent !important;
+.close-confirm-warning {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.875rem;
+  color: #ffd60a;
+  background: rgba(255, 214, 10, 0.1);
+  border: 1px solid rgba(255, 214, 10, 0.3);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  margin: 0;
+  text-align: left;
 }
 
-:deep(.xterm-screen) {
-  background-color: transparent !important;
+.close-confirm-info {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8125rem;
+  color: #9ca3af;
+  margin: 0;
+  text-align: left;
+  line-height: 1.4;
 }
 </style>

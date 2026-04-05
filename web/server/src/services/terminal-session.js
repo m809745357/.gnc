@@ -48,6 +48,15 @@ class TerminalSession {
       close: [],
     };
 
+    // 数据缓存：PTY 在 WebSocket 连接前的输出缓存到这里
+    this._dataBuffer = [];
+    this._hasClient = false;
+
+    // 滚动历史缓冲区：保存最近的 PTY 输出，用于页面刷新后恢复
+    this._scrollback = [];
+    this._scrollbackSize = 0;
+    this._maxScrollbackSize = 200 * 1024; // 200KB
+
     // 创建 PTY
     this._createPty();
   }
@@ -68,7 +77,16 @@ class TerminalSession {
 
       // 监听 PTY 数据
       this.pty.on('data', (data) => {
-        this._emit('data', data);
+        // 持续记录到滚动缓冲区（用于刷新后恢复）
+        this._appendToScrollback(data);
+
+        if (this._hasClient) {
+          // 有客户端连接，直接分发
+          this._emit('data', data);
+        } else {
+          // 没有客户端，缓存数据
+          this._dataBuffer.push(data);
+        }
       });
 
       // 监听 PTY 退出
@@ -114,6 +132,42 @@ class TerminalSession {
     if (this.pty) {
       this.pty.write(data);
       this.lastActivity = Date.now(); // 更新活动时间
+    }
+  }
+
+  /**
+   * 刷新缓存数据，标记有客户端连接
+   * WebSocket 连接时调用，返回滚动历史 + 最新缓存数据
+   * @returns {string[]} 完整的输出数据数组
+   */
+  flush() {
+    this._hasClient = true;
+    const buffer = [...this._scrollback, ...this._dataBuffer];
+    this._dataBuffer = [];
+    return buffer;
+  }
+
+  /**
+   * 标记客户端断开，后续 PTY 输出将被缓存
+   */
+  detach() {
+    this._hasClient = false;
+  }
+
+  /**
+   * 追加数据到滚动缓冲区
+   * 超过最大大小时丢弃最早的条目
+   * @param {string} data - PTY 输出数据
+   * @private
+   */
+  _appendToScrollback(data) {
+    this._scrollback.push(data);
+    this._scrollbackSize += data.length;
+
+    // 超过最大大小时丢弃最早的条目
+    while (this._scrollbackSize > this._maxScrollbackSize && this._scrollback.length > 1) {
+      const removed = this._scrollback.shift();
+      this._scrollbackSize -= removed.length;
     }
   }
 
