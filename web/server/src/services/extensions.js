@@ -558,6 +558,99 @@ async function uninstallMcpExtension(extensionName, target) {
   }
 }
 
+/**
+ * 获取工作区已安装的扩展
+ * @param {string} workspacePath - 工作区路径
+ * @returns {Promise<object>} 扩展列表
+ */
+async function getWorkspaceExtensions(workspacePath) {
+  // 验证工作区路径
+  const workspaceExists = await fs.pathExists(workspacePath);
+  if (!workspaceExists) {
+    return {
+      success: false,
+      error: 'Workspace not found',
+      code: 'WORKSPACE_NOT_FOUND',
+      details: workspacePath
+    };
+  }
+
+  const claudeDir = path.join(workspacePath, '.claude');
+  const result = {
+    commands: [],
+    agents: [],
+    skills: [],
+    mcp: []
+  };
+
+  // 读取 commands
+  const commandsDir = path.join(claudeDir, 'commands');
+  if (await fs.pathExists(commandsDir)) {
+    const files = await fs.readdir(commandsDir);
+    for (const file of files) {
+      if (file.endsWith('.md')) {
+        result.commands.push({
+          name: file.replace('.md', ''),
+          path: path.join(commandsDir, file)
+        });
+      }
+    }
+  }
+
+  // 读取 skills
+  const skillsDir = path.join(claudeDir, 'skills');
+  if (await fs.pathExists(skillsDir)) {
+    const files = await fs.readdir(skillsDir);
+    for (const file of files) {
+      if (file.endsWith('.md')) {
+        result.skills.push({
+          name: file.replace('.md', ''),
+          path: path.join(skillsDir, file)
+        });
+      }
+    }
+  }
+
+  // 读取 agents
+  const agentsDir = path.join(claudeDir, 'agents');
+  if (await fs.pathExists(agentsDir)) {
+    const dirs = await fs.readdir(agentsDir);
+    for (const dir of dirs) {
+      const stat = await fs.stat(path.join(agentsDir, dir));
+      if (stat.isDirectory()) {
+        result.agents.push({
+          name: dir,
+          path: path.join(agentsDir, dir)
+        });
+      }
+    }
+  }
+
+  // 读取 mcp
+  const mcpFile = path.join(claudeDir, 'mcp.json');
+  if (await fs.pathExists(mcpFile)) {
+    try {
+      const content = await fs.readFile(mcpFile, 'utf-8');
+      const mcpConfig = JSON.parse(content);
+      if (mcpConfig.mcpServers) {
+        for (const [name, config] of Object.entries(mcpConfig.mcpServers)) {
+          result.mcp.push({
+            name,
+            path: mcpFile
+          });
+        }
+      }
+    } catch (error) {
+      // Invalid mcp.json, skip
+    }
+  }
+
+  return {
+    success: true,
+    data: result
+  };
+}
+
 module.exports = {
   normalizeExtension,
   getExtensions,
@@ -569,5 +662,6 @@ module.exports = {
   createFromTemplate,
   getExtensionTargetPath,
   installToWorkspace,
-  uninstallFromWorkspace
+  uninstallFromWorkspace,
+  getWorkspaceExtensions
 };

@@ -635,3 +635,118 @@ describe('ExtensionService.uninstallFromWorkspace', () => {
     await fs.remove(testWorkspace);
   });
 });
+
+describe('ExtensionService.getWorkspaceExtensions', () => {
+  const path = require('path');
+  const fs = require('fs-extra');
+
+  const testWorkspace = path.join(__dirname, 'test-workspace-list');
+
+  beforeEach(async () => {
+    // Setup test workspace
+    await fs.ensureDir(path.join(testWorkspace, '.claude', 'commands'));
+    await fs.ensureDir(path.join(testWorkspace, '.claude', 'skills'));
+    await fs.writeFile(
+      path.join(testWorkspace, '.claude', 'commands', 'test.md'),
+      '# Test Command'
+    );
+  });
+
+  afterEach(async () => {
+    await fs.remove(testWorkspace);
+  });
+
+  test('should list installed extensions', async () => {
+    const result = await ExtensionService.getWorkspaceExtensions(testWorkspace);
+
+    expect(result.success).toBe(true);
+    expect(result.data.commands).toHaveLength(1);
+    expect(result.data.commands[0].name).toBe('test');
+  });
+
+  test('should return error when workspace does not exist', async () => {
+    const result = await ExtensionService.getWorkspaceExtensions(
+      path.join(__dirname, 'nonexistent-workspace')
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.code).toBe('WORKSPACE_NOT_FOUND');
+  });
+
+  test('should list all extension types', async () => {
+    // Create skills
+    await fs.writeFile(
+      path.join(testWorkspace, '.claude', 'skills', 'test-skill.md'),
+      '# Test Skill'
+    );
+
+    // Create agents
+    await fs.ensureDir(path.join(testWorkspace, '.claude', 'agents', 'test-agent'));
+
+    // Create mcp.json
+    const mcpConfig = {
+      mcpServers: {
+        'test-server': {
+          command: 'node',
+          args: ['server.js']
+        }
+      }
+    };
+    await fs.writeJson(path.join(testWorkspace, '.claude', 'mcp.json'), mcpConfig);
+
+    const result = await ExtensionService.getWorkspaceExtensions(testWorkspace);
+
+    expect(result.success).toBe(true);
+    expect(result.data.commands).toHaveLength(1);
+    expect(result.data.skills).toHaveLength(1);
+    expect(result.data.agents).toHaveLength(1);
+    expect(result.data.mcp).toHaveLength(1);
+    expect(result.data.skills[0].name).toBe('test-skill');
+    expect(result.data.agents[0].name).toBe('test-agent');
+    expect(result.data.mcp[0].name).toBe('test-server');
+  });
+
+  test('should handle empty directories', async () => {
+    const emptyWorkspace = path.join(__dirname, 'test-workspace-empty');
+    await fs.ensureDir(path.join(emptyWorkspace, '.claude'));
+
+    const result = await ExtensionService.getWorkspaceExtensions(emptyWorkspace);
+
+    expect(result.success).toBe(true);
+    expect(result.data.commands).toHaveLength(0);
+    expect(result.data.skills).toHaveLength(0);
+    expect(result.data.agents).toHaveLength(0);
+    expect(result.data.mcp).toHaveLength(0);
+
+    await fs.remove(emptyWorkspace);
+  });
+
+  test('should handle invalid mcp.json gracefully', async () => {
+    await fs.writeFile(
+      path.join(testWorkspace, '.claude', 'mcp.json'),
+      'invalid json {{{'
+    );
+
+    const result = await ExtensionService.getWorkspaceExtensions(testWorkspace);
+
+    expect(result.success).toBe(true);
+    expect(result.data.mcp).toHaveLength(0);
+  });
+
+  test('should ignore non-md files in commands and skills', async () => {
+    await fs.writeFile(
+      path.join(testWorkspace, '.claude', 'commands', 'readme.txt'),
+      'readme'
+    );
+    await fs.writeFile(
+      path.join(testWorkspace, '.claude', 'skills', 'config.json'),
+      '{}'
+    );
+
+    const result = await ExtensionService.getWorkspaceExtensions(testWorkspace);
+
+    expect(result.success).toBe(true);
+    expect(result.data.commands).toHaveLength(1);
+    expect(result.data.skills).toHaveLength(0);
+  });
+});
