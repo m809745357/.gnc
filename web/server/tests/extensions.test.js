@@ -600,3 +600,38 @@ describe('ExtensionService.installToWorkspace', () => {
     expect(result.code).toBe('MCP_SERVER_EXISTS');
   });
 });
+
+describe('ExtensionService.uninstallFromWorkspace', () => {
+  const path = require('path');
+  const fs = require('fs-extra');
+
+  test('should uninstall extension from workspace', async () => {
+    const testWorkspace = path.join(__dirname, 'test-workspace-uninstall');
+
+    // Setup: Create workspace and install extension
+    await fs.ensureDir(path.join(testWorkspace, '.claude', 'commands'));
+    await ExtensionService.createExtension({
+      name: 'test-uninstall',
+      type: 'command',
+      content: '# Test Uninstall'
+    });
+
+    const ext = await ExtensionService.getExtensions();
+    const extensionId = ext.items.find(e => e.name === 'test-uninstall').id;
+
+    await ExtensionService.installToWorkspace(extensionId, testWorkspace);
+
+    // Uninstall
+    const result = await ExtensionService.uninstallFromWorkspace('test-uninstall', 'command', testWorkspace);
+
+    expect(result.success).toBe(true);
+
+    // Verify file is gone
+    const filePath = path.join(testWorkspace, '.claude', 'commands', 'test-uninstall.md');
+    const exists = await fs.pathExists(filePath);
+    expect(exists).toBe(false);
+
+    // Cleanup
+    await fs.remove(testWorkspace);
+  });
+});

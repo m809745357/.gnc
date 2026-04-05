@@ -456,6 +456,108 @@ async function installMcpExtension(extension, target, force) {
   };
 }
 
+/**
+ * 从工作区卸载扩展
+ * @param {string} extensionName - 扩展名称
+ * @param {string} extensionType - 扩展类型
+ * @param {string} workspacePath - 工作区路径
+ * @returns {Promise<object>} 卸载结果
+ */
+async function uninstallFromWorkspace(extensionName, extensionType, workspacePath) {
+  // 验证工作区路径
+  const workspaceExists = await fs.pathExists(workspacePath);
+  if (!workspaceExists) {
+    return {
+      success: false,
+      error: 'Workspace not found',
+      code: 'WORKSPACE_NOT_FOUND',
+      details: workspacePath
+    };
+  }
+
+  const extension = { name: extensionName, type: extensionType };
+  const target = getExtensionTargetPath(workspacePath, extension);
+
+  // MCP 特殊处理
+  if (extensionType === 'mcp') {
+    return await uninstallMcpExtension(extensionName, target);
+  }
+
+  // 检查文件是否存在
+  if (!await fs.pathExists(target.file)) {
+    return {
+      success: false,
+      error: 'Extension file not found',
+      code: 'FILE_NOT_FOUND',
+      details: target.file
+    };
+  }
+
+  // 删除文件
+  await fs.remove(target.file);
+
+  // 如果是 agent 类型，删除整个目录
+  if (extensionType === 'agent') {
+    const agentDir = path.dirname(target.file);
+    await fs.remove(agentDir);
+  }
+
+  log('info', `Uninstalled extension ${extensionName} from ${target.file}`);
+
+  return {
+    success: true
+  };
+}
+
+/**
+ * 卸载 MCP 扩展
+ */
+async function uninstallMcpExtension(extensionName, target) {
+  if (!await fs.pathExists(target.file)) {
+    return {
+      success: false,
+      error: 'mcp.json not found',
+      code: 'FILE_NOT_FOUND',
+      details: target.file
+    };
+  }
+
+  try {
+    const content = await fs.readFile(target.file, 'utf-8');
+    const mcpConfig = JSON.parse(content);
+
+    if (!mcpConfig.mcpServers[extensionName]) {
+      return {
+        success: false,
+        error: 'MCP server not found in config',
+        code: 'MCP_SERVER_NOT_FOUND',
+        details: extensionName
+      };
+    }
+
+    delete mcpConfig.mcpServers[extensionName];
+
+    // 如果没有服务器了，删除文件
+    if (Object.keys(mcpConfig.mcpServers).length === 0) {
+      await fs.remove(target.file);
+    } else {
+      await fs.writeFile(target.file, JSON.stringify(mcpConfig, null, 2), 'utf-8');
+    }
+
+    log('info', `Uninstalled MCP extension ${extensionName} from ${target.file}`);
+
+    return {
+      success: true
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: 'Failed to parse mcp.json',
+      code: 'INVALID_MCP_CONFIG'
+    };
+  }
+}
+
 module.exports = {
   normalizeExtension,
   getExtensions,
@@ -466,5 +568,6 @@ module.exports = {
   getTemplates,
   createFromTemplate,
   getExtensionTargetPath,
-  installToWorkspace
+  installToWorkspace,
+  uninstallFromWorkspace
 };
