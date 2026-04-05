@@ -434,6 +434,7 @@ export class ProxyServer {
           // 收集 usage 信息的缓冲区
           let usageData = null;
           let buffer = '';
+          let currentEventType = null;
 
           // 监听数据块
           upstreamRes.on('data', (chunk) => {
@@ -445,40 +446,54 @@ export class ProxyServer {
             const lines = buffer.split('\n');
             buffer = lines.pop() || ''; // 保留不完整的行
 
-            for (const line of lines) {
-              if (line.startsWith('data: ')) {
+            for (let i = 0; i < lines.length; i++) {
+              const line = lines[i];
+
+              // 解析 event: 行（智谱/GLM 格式）
+              if (line.startsWith('event:')) {
+                currentEventType = line.substring(6).trim();
+                continue;
+              }
+
+              if (line.startsWith('data:')) {
                 try {
-                  const dataStr = line.substring(6);
+                  const dataStr = line.substring(5).trim();
+                  if (!dataStr) continue;
+
                   const data = JSON.parse(dataStr);
 
-                  // 调试：显示所有事件类型
-                  if (data.type) {
-                    console.log('[Proxy] SSE event type:', data.type);
-                  }
-
-                  // 收集模型名
+                  // 收集模型名（在 message_start 事件中）
                   if (!this.collectedModel) {
-                    if (data.model) {
+                    if (data.message?.model) {
+                      this.collectedModel = data.message.model;
+                      console.log('[Proxy] ✓ Found model:', this.collectedModel);
+                    } else if (data.model) {
                       this.collectedModel = data.model;
                       console.log('[Proxy] ✓ Found model:', data.model);
-                    } else if (data.message && data.message.model) {
-                      this.collectedModel = data.message.model;
                     }
                   }
 
-                  // 检查多种可能的 usage 位置
-                  // 只在 message_stop 事件中提取最终 usage
-                  if (data.type === 'message_stop' && data.usage) {
-                    usageData = { ...data.usage }; // 复制，避免引用问题
-                    console.log('[Proxy] ✓ Found usage data (message_stop):', usageData);
+                  // 提取 usage - 智谱/GLM 格式：
+                  // message_start: 包含初始 usage (input_tokens)
+                  // message_delta: 包含最终 usage (output_tokens, total_tokens)
+                  // message_stop: 无 usage 数据
+                  if (data.message?.usage && (currentEventType === 'message_start' || data.type === 'message_start')) {
+                    usageData = { ...data.message.usage };
+                    console.log('[Proxy] ✓ Found usage (message_start):', usageData);
                   }
-                  // 其他地方也有 usage 时记录但不覆盖
-                  else if (data.usage && !usageData) {
+                  else if (data.usage && (currentEventType === 'message_delta' || data.type === 'message_delta')) {
+                    // message_delta 包含最终完整 usage，覆盖之前的
                     usageData = { ...data.usage };
-                    console.log('[Proxy] ✓ Found usage data (early):', usageData);
+                    console.log('[Proxy] ✓ Found usage (message_delta):', usageData);
+                  }
+                  else if (data.usage && !usageData) {
+                    // 其他位置的 usage 作为后备
+                    usageData = { ...data.usage };
+                    console.log('[Proxy] ✓ Found usage (fallback):', usageData);
                   }
                 } catch (e) {
-                  // 忽略解析错误
+                  // 忽略解析错误，但保留日志
+                  console.log('[Proxy] Failed to parse SSE data:', line.substring(0, 100));
                 }
               }
             }

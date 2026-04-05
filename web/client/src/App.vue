@@ -84,6 +84,13 @@
                 <span class="relative z-10">NOTIFICATIONS</span>
                 <div class="nav-link-indicator"></div>
               </RouterLink>
+              <RouterLink
+                to="/prompts"
+                class="nav-link"
+              >
+                <span class="relative z-10">PROMPTS</span>
+                <div class="nav-link-indicator"></div>
+              </RouterLink>
             </div>
           </div>
         </div>

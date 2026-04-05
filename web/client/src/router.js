@@ -8,6 +8,7 @@ import SystemDashboard from './views/SystemDashboard.vue';
 import BudgetManager from './views/BudgetManager.vue';
 import DialogueStats from './views/DialogueStats.vue';
 import TerminalView from './views/TerminalView.vue';
+import PromptTemplates from './views/PromptTemplates.vue';
 import ComponentShowcase from './components/design/ComponentShowcase.vue';
 import BusinessShowcase from './components/design/BusinessShowcase.vue';
 
@@ -21,6 +22,7 @@ const routes = [
   { path: '/budgets', name: 'budget-manager', component: BudgetManager },
   { path: '/dialogue', name: 'dialogue-stats', component: DialogueStats },
   { path: '/terminal', name: 'terminal', component: TerminalView },
+  { path: '/prompts', name: 'prompt-templates', component: PromptTemplates },
   { path: '/design', name: 'component-showcase', component: ComponentShowcase },
   { path: '/business-design', name: 'business-showcase', component: BusinessShowcase }
 ];
